@@ -97,6 +97,7 @@ compare("date1904_1")
 compare("hidden_rows")
 compare("date1900")
 compare("date1900", ["--dateformat=%Y-%m-%d %H:%M:%S"])
+compare("weekday")
 
 
 def test_dir_sheetname():
