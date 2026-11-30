@@ -963,7 +963,7 @@ class Sheet:
                             dateformat = re.sub(r"\[\$\-[A-z0-9]*\]", "", format_str, count=1) \
                                 .replace(";@", "").replace("yyyy", "%Y").replace("yy", "%y") \
                                 .replace("hh:mm", "%H:%M").replace("h", "%I").replace("%H%H", "%H") \
-                                .replace("ss", "%S").replace("dddd", "d").replace("dd", "d").replace("d", "%d") \
+                                .replace("ss", "%S").replace("dddd", "%A").replace("ddd", "%a").replace("dd", "d").replace("d", "%d") \
                                 .replace("am/pm", "%p").replace("mmmm", "%B").replace("mmm", "%b") \
                                 .replace(":mm", ":%M").replace("m", "%m").replace("%m%m", "%m")
                             self.data = date.strftime(str(dateformat)).strip()

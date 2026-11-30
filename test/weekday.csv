@@ -1,0 +1,6 @@
+format,date
+"dddd, mmmm dd, yyyy","Thursday, September 15, 2011"
+"ddd, dd mmm yyyy","Sun, 29 Dec 2024"
+yyyy-mm-dd ddd,2011-09-15 Thu
+dd/mm/yyyy dddd hh:mm,29/12/2024 Sunday 08:05
+[$-409]dddd,Thursday
