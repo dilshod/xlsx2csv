@@ -958,11 +958,15 @@ class Sheet:
                             # str(dateformat) - python2.5 bug, see: http://bugs.python.org/issue2782
                             self.data = date.strftime(str(self.dateformat))
                         else:
+                            # hh is a 24-hour hour unless the format has am/pm
+                            hh = "%H"
+                            if "am/pm" in format_str:
+                                hh = "%I"
                             # ignore ";@", don't know what does it mean right now
                             # ignore "[$-409], [$-f409], [$-16001]" and similar format codes
                             dateformat = re.sub(r"\[\$\-[A-z0-9]*\]", "", format_str, count=1) \
                                 .replace(";@", "").replace("yyyy", "%Y").replace("yy", "%y") \
-                                .replace("hh:mm", "%H:%M").replace("h", "%I").replace("%H%H", "%H") \
+                                .replace("hh", hh).replace("h", "%I").replace("%H%H", "%H") \
                                 .replace("ss", "%S").replace("dddd", "%A").replace("ddd", "%a").replace("dd", "d").replace("d", "%d") \
                                 .replace("am/pm", "%p").replace("mmmm", "%B").replace("mmm", "%b") \
                                 .replace(":mm", ":%M").replace("m", "%m").replace("%m%m", "%m")
