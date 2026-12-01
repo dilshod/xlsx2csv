@@ -968,8 +968,11 @@ class Sheet:
                                 .replace(";@", "").replace("yyyy", "%Y").replace("yy", "%y") \
                                 .replace("hh", hh).replace("h", "%I").replace("%H%H", "%H") \
                                 .replace("ss", "%S").replace("dddd", "%A").replace("ddd", "%a").replace("dd", "d").replace("d", "%d") \
-                                .replace("am/pm", "%p").replace("mmmm", "%B").replace("mmm", "%b") \
-                                .replace(":mm", ":%M").replace("m", "%m").replace("%m%m", "%m")
+                                .replace("am/pm", "%p").replace("mmmm", "%B").replace("mmm", "%b")
+                            # m or mm right after an hour or right before seconds is minutes
+                            dateformat = re.sub(r"(%[HI][^A-Za-z%]*)mm?", r"\1%M", dateformat)
+                            dateformat = re.sub(r"mm?([^A-Za-z%]*%S)", r"%M\1", dateformat)
+                            dateformat = dateformat.replace("m", "%m").replace("%m%m", "%m")
                             self.data = date.strftime(str(dateformat)).strip()
                     elif format_type == 'time':  # time
                         t = int(round((float(self.data) % 1) * 24 * 60 * 60, 6))  # it should be in seconds
