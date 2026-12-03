@@ -347,7 +347,8 @@ class Xlsx2csv:
                     sheetname = sheetname.encode('utf-8')
                 of = outfile
                 if isinstance(outfile, str):
-                    of = os.path.join(outfile, sheetname + '.csv')
+                    ext = '.tsv' if self.options['delimiter'] == '\t' else '.csv'
+                    of = os.path.join(outfile, sheetname + ext)
                 elif self.options['sheetdelimiter'] and len(self.options['sheetdelimiter']):
                     of.write(self.options['sheetdelimiter'] + " " + str(s['index']) + " - " + sheetname + self.options['lineterminator'])
                 self._convert(s['index'], of)
