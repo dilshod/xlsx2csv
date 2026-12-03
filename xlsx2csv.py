@@ -208,6 +208,7 @@ class Xlsx2csv:
 
     def __init__(self, xlsxfile, **options):
         # type: (Union[str, IO[bytes]], **Any) -> None
+        self.ziphandle = None
         options.setdefault("delimiter", ",")
         options.setdefault("quoting", csv.QUOTE_MINIMAL)
         options.setdefault("sheetdelimiter", "--------")
@@ -236,7 +237,6 @@ class Xlsx2csv:
 
         self.options = options
         self.py3 = sys.version_info[0] == 3
-        self.ziphandle = None
 
         xlsxinputfile = None
         if xlsxfile == "-" and self.py3:
