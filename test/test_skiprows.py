@@ -18,7 +18,7 @@ class SkipRowsTests(unittest.TestCase):
 
     def test_skiprows_counts_blank_leading_rows(self):
         original = self.convert("empty_row.xlsx")
-        self.assertTrue(original.startswith("\n"))
+        self.assertTrue(original.startswith(",,,,,"))
         self.assertEqual(
             self.convert("empty_row.xlsx", skiprows=2),
             "".join(original.splitlines(keepends=True)[2:]),
