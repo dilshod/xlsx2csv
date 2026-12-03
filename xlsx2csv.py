@@ -197,6 +197,7 @@ class Xlsx2csv:
        delimiter - csv columns delimiter symbol
        sheetdelimiter - sheets delimiter used when processing all sheets
        skip_empty_lines - skip empty lines
+       skiprows - skip the first N output rows in each sheet
        skip_trailing_columns - skip trailing columns
        hyperlinks - include hyperlinks
        include_sheet_pattern - only include sheets named matching given pattern
@@ -215,6 +216,9 @@ class Xlsx2csv:
         options.setdefault("floatformat", None)
         options.setdefault("scifloat", False)
         options.setdefault("skip_empty_lines", False)
+        options.setdefault("skiprows", 0)
+        if type(options["skiprows"]) is not int or options["skiprows"] < 0:
+            raise XlsxValueError("skiprows must be a non-negative integer")
         options.setdefault("skip_trailing_columns", False)
         options.setdefault("escape_strings", False)
         options.setdefault("no_line_breaks", False)
@@ -416,6 +420,7 @@ class Xlsx2csv:
                 sheet.set_timeformat(self.options['timeformat'])
                 sheet.set_floatformat(self.options['floatformat'])
                 sheet.set_skip_empty_lines(self.options['skip_empty_lines'])
+                sheet.set_skiprows(self.options['skiprows'])
                 sheet.set_skip_trailing_columns(self.options['skip_trailing_columns'])
                 sheet.set_include_hyperlinks(self.options['hyperlinks'])
                 sheet.set_merge_cells(self.options['merge_cells'])
@@ -726,6 +731,8 @@ class Sheet:
         self.timeformat = "%H:%M"  # default time format
         self.floatformat = None
         self.skip_empty_lines = False
+        self.skiprows = 0
+        self.rows_seen = 0
         self.skip_trailing_columns = False
 
         self.filedata = None
@@ -760,6 +767,14 @@ class Sheet:
 
     def set_skip_empty_lines(self, skip):
         self.skip_empty_lines = skip
+
+    def set_skiprows(self, skiprows):
+        self.skiprows = skiprows
+
+    def write_row(self, row):
+        if self.rows_seen >= self.skiprows:
+            self.writer.writerow(row)
+        self.rows_seen += 1
 
     def set_skip_trailing_columns(self, skip):
         self.skip_trailing_columns = skip
@@ -1137,7 +1152,7 @@ class Sheet:
                 # write empty lines
                 if not self.skip_empty_lines:
                     for i in range(self.lastRowNum, int(self.rowNum) - 1):
-                        self.writer.writerow([])
+                        self.write_row([])
                     self.lastRowNum = int(self.rowNum)
 
                 # write line to csv
@@ -1153,7 +1168,7 @@ class Sheet:
                                 self.max_columns = self.max_columns - 1
                         elif self.max_columns > 0:
                             d = d[0:self.max_columns]
-                    self.writer.writerow(d)
+                    self.write_row(d)
 
             self.in_row = False
         elif self.in_sheet and (name == 'sheetData' or (has_namespace and name.endswith(':sheetData'))):
@@ -1276,6 +1291,8 @@ def main():
                         help="merge cells")
     parser.add_argument("-n", "--sheetname", dest="sheetname", default=None,
                         help="sheet name to convert")
+    parser.add_argument("--skiprows", type=int, default=0,
+                        help="skip the first N output rows of each sheet (default: 0)")
     parser.add_argument("-i", "--ignoreempty", dest="skip_empty_lines", default=False, action="store_true",
                         help="skip empty lines")
     parser.add_argument("--skipemptycolumns", dest="skip_trailing_columns", default=False, action="store_true",
@@ -1359,6 +1376,7 @@ def main():
         'floatformat': options.floatformat,
         'scifloat': options.scifloat,
         'skip_empty_lines': options.skip_empty_lines,
+        'skiprows': options.skiprows,
         'skip_trailing_columns': options.skip_trailing_columns,
         'escape_strings': options.escape_strings,
         'no_line_breaks': options.no_line_breaks,
