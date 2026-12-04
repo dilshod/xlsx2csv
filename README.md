@@ -38,7 +38,7 @@ Also works standalone with only the *xlsx2csv.py* script.
 ```
 **positional arguments:**
 ```
-  xlsxfile              xlsx file path, use '-' to read from STDIN
+  xlsxfile              xlsx file path, use '-' to read from STDIN (Python 3 only)
   outfile               output csv file path, or directory if -s 0 is specified
 ```
 **optional arguments:**
