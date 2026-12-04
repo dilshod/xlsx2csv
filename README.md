@@ -6,6 +6,8 @@
 Converts xlsx files to csv format.
 Handles large XLSX files. Fast and easy to use.
 
+Note: `xlsx2csv` only converts XLSX files to CSV; converting CSV back to XLSX is not supported.
+
 ## Tested (supported) Python versions:
  - 2.4
  - 2.7
