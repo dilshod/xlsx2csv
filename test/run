@@ -100,6 +100,7 @@ compare("date1900", ["--dateformat=%Y-%m-%d %H:%M:%S"])
 compare("weekday")
 compare("two_digit_hours")
 compare("minutes")
+compare("am_pm")
 
 
 def test_dir_sheetname():

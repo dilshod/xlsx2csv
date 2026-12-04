@@ -143,6 +143,20 @@ def strip_format_literals(format_str):
     return re.sub(r'"[^"]*"|[_*].', '', format_str)
 
 
+def am_pm_text(format_code, hour):
+    """Return the AM/PM or A/P text Excel shows for the hour, in the case the
+    format code uses for that half of the day, or None if there is none."""
+    match = re.search(r"(am)/(pm)|(a)/(p)", format_code, re.IGNORECASE)
+    if not match:
+        return None
+    am, pm = match.group(1, 2)
+    if am is None:
+        am, pm = match.group(3, 4)
+    if hour < 12:
+        return am
+    return pm
+
+
 EXCEL_ERROR_VALUES = [
     '#N/A', '#REF!', '#DIV/0!', '#CALC!', '#NAME?', '#NULL!', '#NUM!', '#SPILL!', '#VALUE!'
 ]
@@ -590,6 +604,8 @@ class Relationships:
 class Styles:
     def __init__(self):
         self.numFmts = {}
+        # format codes as written, numFmts holds them in lower case
+        self.numFmtCodes = {}
         self.cellXfs = []
 
     def parse(self, filehandle):
@@ -603,8 +619,9 @@ class Styles:
             for numFmt in numFmtsElement[0].childNodes:
                 if numFmt.nodeType == minidom.Node.ELEMENT_NODE:
                     numFmtId = int(numFmt._attrs['numFmtId'].value)
-                    formatCode = numFmt._attrs['formatCode'].value.lower().replace('\\', '')
-                    self.numFmts[numFmtId] = formatCode
+                    formatCode = numFmt._attrs['formatCode'].value.replace('\\', '')
+                    self.numFmts[numFmtId] = formatCode.lower()
+                    self.numFmtCodes[numFmtId] = formatCode
 
         if styles.namespaceURI:
             cellXfsElement = styles.getElementsByTagNameNS(styles.namespaceURI, "cellXfs")
@@ -914,10 +931,16 @@ class Sheet:
                 xfs_numfmt = None
                 if s < len(self.styles.cellXfs):
                     xfs_numfmt = self.styles.cellXfs[s]
+                format_code = None
                 if xfs_numfmt in self.styles.numFmts:
                     format_str = self.styles.numFmts[xfs_numfmt]
+                    format_code = self.styles.numFmtCodes.get(xfs_numfmt)
                 elif xfs_numfmt in STANDARD_FORMATS:
                     format_str = STANDARD_FORMATS[xfs_numfmt]
+                    # the built-in formats 18 and 19 are h:mm AM/PM and h:mm:ss AM/PM
+                    format_code = format_str.replace("am/pm", "AM/PM")
+                if format_code is None:
+                    format_code = format_str
 
                 # get format type
                 if not format_str:
@@ -958,21 +981,26 @@ class Sheet:
                             # str(dateformat) - python2.5 bug, see: http://bugs.python.org/issue2782
                             self.data = date.strftime(str(self.dateformat))
                         else:
-                            # hh is a 24-hour hour unless the format has am/pm
+                            # hh is a 24-hour hour unless the format has am/pm or a/p
+                            ampm = am_pm_text(format_code, date.hour)
                             hh = "%H"
-                            if "am/pm" in format_str:
+                            if ampm is not None:
                                 hh = "%I"
                             # ignore ";@", don't know what does it mean right now
                             # ignore "[$-409], [$-f409], [$-16001]" and similar format codes
                             dateformat = re.sub(r"\[\$\-[A-z0-9]*\]", "", format_str, count=1) \
+                                .replace("am/pm", "%p").replace("a/p", "%p") \
                                 .replace(";@", "").replace("yyyy", "%Y").replace("yy", "%y") \
                                 .replace("hh", hh).replace("h", "%I").replace("%H%H", "%H") \
                                 .replace("ss", "%S").replace("dddd", "%A").replace("ddd", "%a").replace("dd", "d").replace("d", "%d") \
-                                .replace("am/pm", "%p").replace("mmmm", "%B").replace("mmm", "%b")
+                                .replace("mmmm", "%B").replace("mmm", "%b")
                             # m or mm right after an hour or right before seconds is minutes
                             dateformat = re.sub(r"(%[HI][^A-Za-z%]*)mm?", r"\1%M", dateformat)
                             dateformat = re.sub(r"mm?([^A-Za-z%]*%S)", r"%M\1", dateformat)
                             dateformat = dateformat.replace("m", "%m").replace("%m%m", "%m")
+                            if ampm is not None:
+                                # Excel keeps the case the format uses: am/pm gives pm, A/P gives P
+                                dateformat = dateformat.replace("%p", ampm)
                             self.data = date.strftime(str(dateformat)).strip()
                     elif format_type == 'time':  # time
                         t = int(round((float(self.data) % 1) * 24 * 60 * 60, 6))  # it should be in seconds
