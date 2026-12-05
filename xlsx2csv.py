@@ -177,6 +177,10 @@ class XlsxValueError(XlsxException):
     pass
 
 
+def _output_extension(delimiter):
+    return 'tsv' if delimiter == '\t' else 'csv'
+
+
 class Xlsx2csv:
     """
      Usage:
@@ -347,8 +351,8 @@ class Xlsx2csv:
                     sheetname = sheetname.encode('utf-8')
                 of = outfile
                 if isinstance(outfile, str):
-                    ext = '.tsv' if self.options['delimiter'] == '\t' else '.csv'
-                    of = os.path.join(outfile, sheetname + ext)
+                    ext = _output_extension(self.options['delimiter'])
+                    of = os.path.join(outfile, sheetname + '.' + ext)
                 elif self.options['sheetdelimiter'] and len(self.options['sheetdelimiter']):
                     of.write(self.options['sheetdelimiter'] + " " + str(s['index']) + " - " + sheetname + self.options['lineterminator'])
                 self._convert(s['index'], of)
@@ -1191,6 +1195,7 @@ class Sheet:
 
 def convert_recursive(path, sheetid, outfile, kwargs, continue_on_error=False, sheetname=None):
     # type: (str, int, Union[str, TextIO], Dict[str, Any], bool, Optional[str]) -> None
+    ext = _output_extension(kwargs.get('delimiter'))
     for name in os.listdir(path):
         fullpath = os.path.join(path, name)
         if os.path.isdir(fullpath):
@@ -1198,11 +1203,11 @@ def convert_recursive(path, sheetid, outfile, kwargs, continue_on_error=False, s
         else:
             outfilepath = outfile
             if isinstance(outfilepath, type(sys.stdout)):
-                outfilepath = fullpath[:-4] + 'csv'
+                outfilepath = fullpath[:-4] + ext
             elif os.path.isdir(outfilepath):
-                outfilepath = os.path.join(outfilepath, name[:-4] + 'csv')
+                outfilepath = os.path.join(outfilepath, name[:-4] + ext)
             elif len(outfilepath) == 0 and fullpath.lower().endswith(".xlsx"):
-                outfilepath = fullpath[:-4] + 'csv'
+                outfilepath = fullpath[:-4] + ext
 
             print("Converting %s to %s" % (fullpath, outfilepath))
             try:
