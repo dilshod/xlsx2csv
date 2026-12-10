@@ -147,6 +147,29 @@ def sheet_file_name(sheetname):
     return re.sub(r'[/\\:]', '_', sheetname)
 
 
+# Largest number of columns (column XFD) and rows in a worksheet.
+MAX_COLUMNS = 16384
+MAX_ROWS = 1048576
+
+
+def column_number(name):
+    """Column letters to a 1-based number: "A" -> 1, "Z" -> 26, "AA" -> 27."""
+    t = 0
+    for i in name:
+        t = t * 26 + ord(i) - 64
+    return t
+
+
+def column_name(number):
+    """1-based column number to letters, the inverse of column_number()."""
+    name = ""
+    t = number - 1
+    while t >= 0:
+        name = chr(t % 26 + 65) + name
+        t = t // 26 - 1
+    return name
+
+
 def strip_format_literals(format_str):
     """Remove literal text from a number format code: quoted text such as
     0 "pcs" and _x / *x padding. What is left holds only format characters."""
@@ -964,7 +987,7 @@ class Sheet:
                 if format_str in FORMATS:
                     format_type = FORMATS[format_str]
                 elif re.match(r"^\d+(\.\d+)?$", self.data) and re.match(".*[hsmdyY]", strip_format_literals(format_str)) and not re.match(
-                        r".*\[.*[dmhys].*\]", format_str):
+                        r"[^\[\n]*\[[^dmhys\n]*[dmhys][^\]\n]*\]", format_str):
                     # it must be date format
                     if float(self.data) < 1:
                         format_type = "time"
@@ -1120,13 +1143,12 @@ class Sheet:
             rng = attrs.get("ref").split(":")
             if len(rng) > 1:
                 start = re.match(r"^([A-Z]+)(\d+)$", rng[0])
-                if (start):
-                    end = re.match(r"^([A-Z]+)(\d+)$", rng[1])
-                    startCol = start.group(1)
-                    endCol = end.group(1)
-                    self.columns_count = 0
-                    for cell in self._range(startCol + "1:" + endCol + "1"):
-                        self.columns_count += 1
+                end = re.match(r"^([A-Z]+)(\d+)$", rng[1])
+                if start and end:
+                    count = column_number(end.group(1)) - column_number(start.group(1)) + 1
+                    # ignore reversed ranges and ranges wider than a worksheet
+                    if 0 < count <= MAX_COLUMNS:
+                        self.columns_count = count
 
     def handleEndElement(self, name):
         has_namespace = name.find(":") > 0
@@ -1155,7 +1177,9 @@ class Sheet:
             if self.no_line_breaks:
               d = d.replace("\r", " ").replace("\n", " ").replace("\t", " ")
 
-            self.columns[t - 1 + self.colIndex] = d
+            # a worksheet has no cells beyond column XFD; don't pad rows to such a width
+            if t - 1 + self.colIndex < MAX_COLUMNS:
+                self.columns[t - 1 + self.colIndex] = d
             self.in_cell = False
 
         if self.in_row and (name == 'row' or (has_namespace and name.endswith(':row'))):
@@ -1177,7 +1201,7 @@ class Sheet:
                             val = val.encode("utf-8")
                         d[k] = val
                 if self.spans:
-                    l = self.spans[1]
+                    l = min(self.spans[1], MAX_COLUMNS)
                     if len(d) < l:
                         d += (l - len(d)) * ['']
                 if self.columns_count < 0:
@@ -1185,9 +1209,11 @@ class Sheet:
 
                 # write empty lines
                 if not self.skip_empty_lines:
-                    for i in range(self.lastRowNum, int(self.rowNum) - 1):
+                    # rows are in ascending order; never write empty lines past the last worksheet row
+                    rowNum = int(self.rowNum)
+                    for i in range(self.lastRowNum, min(rowNum, MAX_ROWS) - 1):
                         self.writer.writerow([])
-                    self.lastRowNum = int(self.rowNum)
+                    self.lastRowNum = max(self.lastRowNum, rowNum)
 
                 # write line to csv
                 if not self.skip_empty_lines or d.count('') != len(d):
@@ -1219,22 +1245,17 @@ class Sheet:
             end = re.match(r"^([A-Z]+)(\d+)$", rng[1])
             if not start or not end:
                 return
-            startCol = start.group(1)
+            startCol = column_number(start.group(1))
             startRow = int(start.group(2))
-            endCol = end.group(1)
+            endCol = column_number(end.group(1))
             endRow = int(end.group(2))
-            col = startCol
-            while True:
+            # a reversed range (e.g. "B1:A1") is empty; ignore ranges outside the worksheet
+            if endCol > MAX_COLUMNS or endRow > MAX_ROWS:
+                return
+            for t in range(startCol, endCol + 1):
+                col = column_name(t)
                 for row in range(startRow, endRow + 1):
                     yield col + str(row)
-                if col == endCol:
-                    break
-                t = 0
-                for i in col: t = t * 26 + ord(i) - 64
-                col = ""
-                while t >= 0:
-                    col = chr(t % 26 + 65) + col
-                    t = t // 26 - 1
 
 
 def convert_recursive(path, sheetid, outfile, kwargs, continue_on_error=False, sheetname=None):
