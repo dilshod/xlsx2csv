@@ -137,6 +137,16 @@ STANDARD_FORMATS = {
 }
 
 
+def sheet_file_name(sheetname):
+    """Turn a sheet name into a file name for directory output.
+
+    Sheet names come from the workbook, so a crafted file can use names like
+    "../x" or "/tmp/x" to make os.path.join() write outside the output
+    directory. Excel does not allow / \\ or : in sheet names, so replacing
+    them does not change the output for workbooks Excel writes."""
+    return re.sub(r'[/\\:]', '_', sheetname)
+
+
 def strip_format_literals(format_str):
     """Remove literal text from a number format code: quoted text such as
     0 "pcs" and _x / *x padding. What is left holds only format characters."""
@@ -361,7 +371,7 @@ class Xlsx2csv:
                     sheetname = sheetname.encode('utf-8')
                 of = outfile
                 if isinstance(outfile, str):
-                    of = os.path.join(outfile, sheetname + '.csv')
+                    of = os.path.join(outfile, sheet_file_name(sheetname) + '.csv')
                 elif self.options['sheetdelimiter'] and len(self.options['sheetdelimiter']):
                     of.write(self.options['sheetdelimiter'] + " " + str(s['index']) + " - " + sheetname + self.options['lineterminator'])
                 self._convert(s['index'], of)
