@@ -424,10 +424,7 @@ class Xlsx2csv:
                 sheet.set_skip_hidden_rows(self.options['skip_hidden_rows'])
                 sheet.set_no_line_breaks(self.options['no_line_breaks'])
                 sheet.set_ignore_percentage(self.options['ignore_percentage'])
-                if self.options['escape_strings'] and sheet.filedata:
-                    sheet.filedata = re.sub(r"(<v>[^<>]+)&#10;([^<>]+</v>)", r"\1\\n\2",
-                                            re.sub(r"(<v>[^<>]+)&#9;([^<>]+</v>)", r"\1\\t\2",
-                                                   re.sub(r"(<v>[^<>]+)&#13;([^<>]+</v>)", r"\1\\r\2", sheet.filedata.decode())))
+                sheet.set_escape_strings(self.options['escape_strings'])
                 sheet.to_csv(writer)
             finally:
                 sheet_file.close()
@@ -634,6 +631,10 @@ class Styles:
         return format_str
 
 
+def _escape_string(value):
+    return value.replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
+
+
 class SharedStrings:
     def __init__(self):
         self.parser = None
@@ -653,7 +654,7 @@ class SharedStrings:
 
     def escape_strings(self):
         for i in range(0, len(self.strings)):
-            self.strings[i] = self.strings[i].replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
+            self.strings[i] = _escape_string(self.strings[i])
 
     def replace_line_breaks(self):
         for i in range(0, len(self.strings)):
@@ -738,6 +739,7 @@ class Sheet:
         self.mergeCells = {}
         self.ignore_formats = []
         self.skip_hidden_rows = False
+        self.escape_strings = False
         self.no_line_breaks = False
         self.ignore_percentage = False
 
@@ -769,6 +771,9 @@ class Sheet:
 
     def set_skip_hidden_rows(self, skip_hidden_rows):
         self.skip_hidden_rows = skip_hidden_rows
+
+    def set_escape_strings(self, escape_strings):
+        self.escape_strings = escape_strings
 
     def set_no_line_breaks(self, no_line_breaks):
         self.no_line_breaks = no_line_breaks
@@ -1095,6 +1100,9 @@ class Sheet:
             t = 0
             for i in self.colNum: t = t * 26 + ord(i) - 64
             d = self.data
+            # Shared strings are already escaped when the workbook is loaded.
+            if self.escape_strings and self.colType != "s":
+                d = _escape_string(d)
             if self.hyperlinks:
                 hyperlink = self.hyperlinks.get(self.cellId)
                 if hyperlink:
