@@ -112,6 +112,10 @@ def test_dir_sheetname():
         os.mkdir(os.path.join(tmp, "nested"))
         shutil.copy("test/sheets_order.xlsx", os.path.join(tmp, "a.xlsx"))
         shutil.copy("test/sheets_order.xlsx", os.path.join(tmp, "nested", "b.xlsx"))
+        # Finder may create metadata alongside the workbooks at any level (#265).
+        for folder in (tmp, os.path.join(tmp, "nested")):
+            with open(os.path.join(folder, ".DS_Store"), "wb") as metadata:
+                metadata.write(b"Finder metadata")
         subprocess.check_output(cmd + [tmp])
         for out in (os.path.join(tmp, "a.csv"), os.path.join(tmp, "nested", "b.csv")):
             f = open(out, "rb")
