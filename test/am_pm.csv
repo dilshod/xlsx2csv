@@ -1,0 +1,9 @@
+format,date,date,date,date
+hh:mm AM/PM,08:05 AM,03:22 PM,12:00 PM,12:45 AM
+hh:mm am/pm,08:05 am,03:22 pm,12:00 pm,12:45 am
+hh:mm Am/Pm,08:05 Am,03:22 Pm,12:00 Pm,12:45 Am
+hh:mm AM/pm,08:05 AM,03:22 pm,12:00 pm,12:45 AM
+hh:mm A/P,08:05 A,03:22 P,12:00 P,12:45 A
+hh:mm a/p,08:05 a,03:22 p,12:00 p,12:45 a
+yyyy-mm-dd hh:mm:ss am/pm,2024-12-29 08:05:00 am,2011-09-15 03:22:00 pm,2023-03-15 12:00:00 pm,2023-03-15 12:45:00 am
+hh:mm,08:05,15:22,12:00,00:45
