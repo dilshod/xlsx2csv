@@ -1233,6 +1233,8 @@ def convert_recursive(path, sheetid, outfile, kwargs, continue_on_error=False, s
         fullpath = os.path.join(path, name)
         if os.path.isdir(fullpath):
             convert_recursive(fullpath, sheetid, outfile, kwargs, continue_on_error, sheetname)
+        elif name == '.DS_Store':
+            continue
         else:
             outfilepath = outfile
             if isinstance(outfilepath, type(sys.stdout)):
