@@ -190,6 +190,32 @@ def am_pm_text(format_code, hour):
     return pm
 
 
+def date_strftime_format(format_str, format_code, hour):
+    """Return the strftime format for an Excel date format code, for a time
+    at the given hour (the AM/PM text depends on it)."""
+    # hh is a 24-hour hour unless the format has am/pm or a/p
+    ampm = am_pm_text(format_code, hour)
+    hh = "%H"
+    if ampm is not None:
+        hh = "%I"
+    # ignore ";@", don't know what does it mean right now
+    # ignore "[$-409], [$-f409], [$-16001]" and similar format codes
+    dateformat = re.sub(r"\[\$\-[A-z0-9]*\]", "", format_str, count=1) \
+        .replace("am/pm", "%p").replace("a/p", "%p") \
+        .replace(";@", "").replace("yyyy", "%Y").replace("yy", "%y") \
+        .replace("hh", hh).replace("h", "%I").replace("%H%H", "%H") \
+        .replace("ss", "%S").replace("dddd", "%A").replace("ddd", "%a").replace("dd", "d").replace("d", "%d") \
+        .replace("mmmm", "%B").replace("mmm", "%b")
+    # m or mm right after an hour or right before seconds is minutes
+    dateformat = re.sub(r"(%[HI][^A-Za-z%]*)mm?", r"\1%M", dateformat)
+    dateformat = re.sub(r"mm?([^A-Za-z%]*%S)", r"%M\1", dateformat)
+    dateformat = dateformat.replace("m", "%m").replace("%m%m", "%m")
+    if ampm is not None:
+        # Excel keeps the case the format uses: am/pm gives pm, A/P gives P
+        dateformat = dateformat.replace("%p", ampm)
+    return str(dateformat)
+
+
 EXCEL_ERROR_VALUES = [
     '#N/A', '#REF!', '#DIV/0!', '#CALC!', '#NAME?', '#NULL!', '#NUM!', '#SPILL!', '#VALUE!'
 ]
@@ -765,6 +791,7 @@ class Sheet:
         self.in_phonetic = False
 
         self.columns = {}
+        self.date_formats = {}
         self.lastRowNum = 0
         self.rowNum = None
         self.colType = None
@@ -1019,27 +1046,13 @@ class Sheet:
                             # str(dateformat) - python2.5 bug, see: http://bugs.python.org/issue2782
                             self.data = date.strftime(str(self.dateformat))
                         else:
-                            # hh is a 24-hour hour unless the format has am/pm or a/p
-                            ampm = am_pm_text(format_code, date.hour)
-                            hh = "%H"
-                            if ampm is not None:
-                                hh = "%I"
-                            # ignore ";@", don't know what does it mean right now
-                            # ignore "[$-409], [$-f409], [$-16001]" and similar format codes
-                            dateformat = re.sub(r"\[\$\-[A-z0-9]*\]", "", format_str, count=1) \
-                                .replace("am/pm", "%p").replace("a/p", "%p") \
-                                .replace(";@", "").replace("yyyy", "%Y").replace("yy", "%y") \
-                                .replace("hh", hh).replace("h", "%I").replace("%H%H", "%H") \
-                                .replace("ss", "%S").replace("dddd", "%A").replace("ddd", "%a").replace("dd", "d").replace("d", "%d") \
-                                .replace("mmmm", "%B").replace("mmm", "%b")
-                            # m or mm right after an hour or right before seconds is minutes
-                            dateformat = re.sub(r"(%[HI][^A-Za-z%]*)mm?", r"\1%M", dateformat)
-                            dateformat = re.sub(r"mm?([^A-Za-z%]*%S)", r"%M\1", dateformat)
-                            dateformat = dateformat.replace("m", "%m").replace("%m%m", "%m")
-                            if ampm is not None:
-                                # Excel keeps the case the format uses: am/pm gives pm, A/P gives P
-                                dateformat = dateformat.replace("%p", ampm)
-                            self.data = date.strftime(str(dateformat)).strip()
+                            # the strftime format depends only on the cell format and on AM or PM
+                            key = (format_str, format_code, date.hour < 12)
+                            dateformat = self.date_formats.get(key)
+                            if dateformat is None:
+                                dateformat = date_strftime_format(format_str, format_code, date.hour)
+                                self.date_formats[key] = dateformat
+                            self.data = date.strftime(dateformat).strip()
                     elif format_type == 'time':  # time
                         t = int(round((float(self.data) % 1) * 24 * 60 * 60, 6))  # it should be in seconds
                         d = datetime.time(int((t // 3600) % 24), int((t // 60) % 60), int(t % 60))
