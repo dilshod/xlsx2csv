@@ -104,6 +104,7 @@ compare("weekday")
 compare("two_digit_hours")
 compare("minutes")
 compare("am_pm")
+compare("elapsed_hours")
 
 
 def test_dir_sheetname():
