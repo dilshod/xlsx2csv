@@ -176,6 +176,13 @@ def strip_format_literals(format_str):
     return re.sub(r'"[^"]*"|[_*].', '', format_str)
 
 
+def serial_timedelta(days):
+    """Return a serial number of days as a timedelta rounded to the millisecond,
+    the precision Excel keeps for times. A serial written with fewer digits,
+    such as 45393.3611111111 for 08:40:00, would otherwise lose a second."""
+    return datetime.timedelta(milliseconds=round(days * 86400000))
+
+
 def am_pm_text(format_code, hour):
     """Return the AM/PM or A/P text Excel shows for the hour, in the case the
     format code uses for that half of the day, or None if there is none."""
@@ -1035,13 +1042,13 @@ class Sheet:
                 try:
                     if format_type == 'date':  # date/time
                         if self.workbook.date1904:
-                            date = datetime.datetime(1904, 1, 1) + datetime.timedelta(float(self.data))
+                            date = datetime.datetime(1904, 1, 1) + serial_timedelta(float(self.data))
                         else:
                             serial = float(self.data)
                             # The fictitious 1900 leap day is after these dates.
                             if 1 <= serial < 60:
                                 serial += 1
-                            date = datetime.datetime(1899, 12, 30) + datetime.timedelta(serial)
+                            date = datetime.datetime(1899, 12, 30) + serial_timedelta(serial)
                         if self.dateformat:
                             # str(dateformat) - python2.5 bug, see: http://bugs.python.org/issue2782
                             self.data = date.strftime(str(self.dateformat))
@@ -1054,7 +1061,7 @@ class Sheet:
                                 self.date_formats[key] = dateformat
                             self.data = date.strftime(dateformat).strip()
                     elif format_type == 'time':  # time
-                        t = int(round((float(self.data) % 1) * 24 * 60 * 60, 6))  # it should be in seconds
+                        t = int(round((float(self.data) % 1) * 24 * 60 * 60, 3))  # in seconds, rounded to the millisecond
                         d = datetime.time(int((t // 3600) % 24), int((t // 60) % 60), int(t % 60))
                         self.data = d.strftime(self.timeformat)
                     elif format_type == 'float':
