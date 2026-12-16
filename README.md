@@ -81,6 +81,13 @@ Also works standalone with only the *xlsx2csv.py* script.
   -m, --merge-cells     merge cells
 ```
 
+Custom date and time formats also apply when Excel stores the underlying number
+in scientific notation. For example, `1.0416999999999999E-2` in a time cell is
+exported as `00:15:00` with `--timeformat='%H:%M:%S'`, instead of the raw number.
+String cells remain text, and `--ignore-formats` can preserve the raw serial.
+`python test/test_scientific_dates.py` checks both notations, format overrides and
+string cells. This does not change time rounding or elapsed-hour formatting.
+
 Usage with a folder containing multiple `xlsx` files:
 ```
     python xlsx2csv.py /path/to/input/dir /path/to/output/dir

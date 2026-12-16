@@ -1013,7 +1013,7 @@ class Sheet:
 
                 if format_str in FORMATS:
                     format_type = FORMATS[format_str]
-                elif re.match(r"^\d+(\.\d+)?$", self.data) and re.match(".*[hsmdyY]", strip_format_literals(format_str)) and not re.match(
+                elif re.match(r"^\d+(\.\d+)?([eE][+-]?\d+)?$", self.data) and re.match(".*[hsmdyY]", strip_format_literals(format_str)) and not re.match(
                         r"[^\[\n]*\[[^dmhys\n]*[dmhys][^\]\n]*\]", format_str):
                     # it must be date format
                     if float(self.data) < 1:
