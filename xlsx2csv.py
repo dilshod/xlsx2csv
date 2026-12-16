@@ -1329,6 +1329,8 @@ def main():
         inttype = int
     parser.add_argument("-a", "--all", dest="all", default=False, action="store_true",
                         help="export all sheets")
+    parser.add_argument("--list-sheets", dest="list_sheets", default=False, action="store_true",
+                        help="list sheet indices and names without converting cells")
     parser.add_argument("-c", "--outputencoding", dest="outputencoding", default="utf-8", action="store",
                         help="encoding of output CSV **Python 3 only** (default: utf-8)")
     parser.add_argument("-d", "--delimiter", dest="delimiter", default=",",
@@ -1388,6 +1390,12 @@ def main():
             sys.exit("error: too few arguments" + os.linesep)
         options.infile = args[0]
         options.outfile = len(args) > 1 and args[1] or None
+
+    if options.list_sheets:
+        if options.outfile is not None:
+            parser.error("--list-sheets writes to stdout; omit the output path")
+        if os.path.isdir(options.infile):
+            parser.error("--list-sheets requires a single workbook, not a directory")
 
     if len(options.delimiter) == 1:
         pass
@@ -1470,6 +1478,14 @@ def main():
             raise InvalidXlsxFileException("Input file not found!")
         else:
             with Xlsx2csv(options.infile, **kwargs) as xlsx2csv:
+                if options.list_sheets:
+                    writer = csv.writer(sys.stdout, delimiter='\t', lineterminator=options.lineterminator)
+                    for sheet in xlsx2csv.workbook.sheets:
+                        name = sheet['name']
+                        if sys.version_info[0] == 2:
+                            name = name.encode('utf-8')
+                        writer.writerow([sheet['index'], name])
+                    return
                 if options.sheetname:
                     sheetid = xlsx2csv.getSheetIdByName(options.sheetname)
                     if not sheetid:
