@@ -75,6 +75,7 @@ compare("skip_empty_lines", ["-i"])
 compare("twolettercolumns")
 compare("xlsx2csv-test-file")
 compare("escape", ["-e"])
+subprocess.check_call([sys.executable, "test/test_escape_strings.py"])
 compare("hyperlinks", ["--hyperlinks"])
 compare("hyperlinks_continous", ["--hyperlinks"])
 compare("namespace")
@@ -86,6 +87,8 @@ compare("sheets_order", ["-a"])
 compare("formatted_inline_string")
 subprocess.check_call([sys.executable, "test/test_inline_phonetics.py"])
 subprocess.check_call([sys.executable, "test/test_styles.py"])
+subprocess.check_call([sys.executable, "test/test_sheet_output_paths.py"])
+subprocess.check_call([sys.executable, "test/test_dimension_ranges.py"])
 compare("float_formatting", ["--floatformat=%f"])
 compare("float_formatting_custom0", ["--floatformat=%.0f"])
 compare("float_formatting_custom2", ["--floatformat=%.2f"])
@@ -100,6 +103,8 @@ compare("date1900")
 compare("date1900", ["--dateformat=%Y-%m-%d %H:%M:%S"])
 compare("weekday")
 compare("two_digit_hours")
+compare("minutes")
+compare("am_pm")
 
 
 def test_dir_sheetname():
@@ -112,6 +117,10 @@ def test_dir_sheetname():
         os.mkdir(os.path.join(tmp, "nested"))
         shutil.copy("test/sheets_order.xlsx", os.path.join(tmp, "a.xlsx"))
         shutil.copy("test/sheets_order.xlsx", os.path.join(tmp, "nested", "b.xlsx"))
+        # Finder may create metadata alongside the workbooks at any level (#265).
+        for folder in (tmp, os.path.join(tmp, "nested")):
+            with open(os.path.join(folder, ".DS_Store"), "wb") as metadata:
+                metadata.write(b"Finder metadata")
         subprocess.check_output(cmd + [tmp])
         for out in (os.path.join(tmp, "a.csv"), os.path.join(tmp, "nested", "b.csv")):
             f = open(out, "rb")

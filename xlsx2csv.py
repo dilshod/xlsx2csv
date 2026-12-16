@@ -24,7 +24,7 @@
 
 __author__ = "Dilshod Temirkhodjaev <tdilshod@gmail.com>"
 __license__ = "MIT"
-__version__ = "0.8.7"
+__version__ = "0.8.8"
 
 import csv, datetime, zipfile, sys, os, re, signal, io
 import xml.parsers.expat
@@ -137,10 +137,83 @@ STANDARD_FORMATS = {
 }
 
 
+def sheet_file_name(sheetname):
+    """Turn a sheet name into a file name for directory output.
+
+    Sheet names come from the workbook, so a crafted file can use names like
+    "../x" or "/tmp/x" to make os.path.join() write outside the output
+    directory. Excel does not allow / \\ or : in sheet names, so replacing
+    them does not change the output for workbooks Excel writes."""
+    return re.sub(r'[/\\:]', '_', sheetname)
+
+
+# Largest number of columns (column XFD) and rows in a worksheet.
+MAX_COLUMNS = 16384
+MAX_ROWS = 1048576
+
+
+def column_number(name):
+    """Column letters to a 1-based number: "A" -> 1, "Z" -> 26, "AA" -> 27."""
+    t = 0
+    for i in name:
+        t = t * 26 + ord(i) - 64
+    return t
+
+
+def column_name(number):
+    """1-based column number to letters, the inverse of column_number()."""
+    name = ""
+    t = number - 1
+    while t >= 0:
+        name = chr(t % 26 + 65) + name
+        t = t // 26 - 1
+    return name
+
+
 def strip_format_literals(format_str):
     """Remove literal text from a number format code: quoted text such as
     0 "pcs" and _x / *x padding. What is left holds only format characters."""
     return re.sub(r'"[^"]*"|[_*].', '', format_str)
+
+
+def am_pm_text(format_code, hour):
+    """Return the AM/PM or A/P text Excel shows for the hour, in the case the
+    format code uses for that half of the day, or None if there is none."""
+    match = re.search(r"(am)/(pm)|(a)/(p)", format_code, re.IGNORECASE)
+    if not match:
+        return None
+    am, pm = match.group(1, 2)
+    if am is None:
+        am, pm = match.group(3, 4)
+    if hour < 12:
+        return am
+    return pm
+
+
+def date_strftime_format(format_str, format_code, hour):
+    """Return the strftime format for an Excel date format code, for a time
+    at the given hour (the AM/PM text depends on it)."""
+    # hh is a 24-hour hour unless the format has am/pm or a/p
+    ampm = am_pm_text(format_code, hour)
+    hh = "%H"
+    if ampm is not None:
+        hh = "%I"
+    # ignore ";@", don't know what does it mean right now
+    # ignore "[$-409], [$-f409], [$-16001]" and similar format codes
+    dateformat = re.sub(r"\[\$\-[A-z0-9]*\]", "", format_str, count=1) \
+        .replace("am/pm", "%p").replace("a/p", "%p") \
+        .replace(";@", "").replace("yyyy", "%Y").replace("yy", "%y") \
+        .replace("hh", hh).replace("h", "%I").replace("%H%H", "%H") \
+        .replace("ss", "%S").replace("dddd", "%A").replace("ddd", "%a").replace("dd", "d").replace("d", "%d") \
+        .replace("mmmm", "%B").replace("mmm", "%b")
+    # m or mm right after an hour or right before seconds is minutes
+    dateformat = re.sub(r"(%[HI][^A-Za-z%]*)mm?", r"\1%M", dateformat)
+    dateformat = re.sub(r"mm?([^A-Za-z%]*%S)", r"%M\1", dateformat)
+    dateformat = dateformat.replace("m", "%m").replace("%m%m", "%m")
+    if ampm is not None:
+        # Excel keeps the case the format uses: am/pm gives pm, A/P gives P
+        dateformat = dateformat.replace("%p", ampm)
+    return str(dateformat)
 
 
 EXCEL_ERROR_VALUES = [
@@ -352,7 +425,7 @@ class Xlsx2csv:
                 of = outfile
                 if isinstance(outfile, str):
                     ext = _output_extension(self.options['delimiter'])
-                    of = os.path.join(outfile, sheetname + '.' + ext)
+                    of = os.path.join(outfile, sheet_file_name(sheetname) + '.' + ext)
                 elif self.options['sheetdelimiter'] and len(self.options['sheetdelimiter']):
                     of.write(self.options['sheetdelimiter'] + " " + str(s['index']) + " - " + sheetname + self.options['lineterminator'])
                 self._convert(s['index'], of)
@@ -429,10 +502,7 @@ class Xlsx2csv:
                 sheet.set_skip_hidden_rows(self.options['skip_hidden_rows'])
                 sheet.set_no_line_breaks(self.options['no_line_breaks'])
                 sheet.set_ignore_percentage(self.options['ignore_percentage'])
-                if self.options['escape_strings'] and sheet.filedata:
-                    sheet.filedata = re.sub(r"(<v>[^<>]+)&#10;([^<>]+</v>)", r"\1\\n\2",
-                                            re.sub(r"(<v>[^<>]+)&#9;([^<>]+</v>)", r"\1\\t\2",
-                                                   re.sub(r"(<v>[^<>]+)&#13;([^<>]+</v>)", r"\1\\r\2", sheet.filedata.decode())))
+                sheet.set_escape_strings(self.options['escape_strings'])
                 sheet.to_csv(writer)
             finally:
                 sheet_file.close()
@@ -595,6 +665,8 @@ class Relationships:
 class Styles:
     def __init__(self):
         self.numFmts = {}
+        # format codes as written, numFmts holds them in lower case
+        self.numFmtCodes = {}
         self.cellXfs = []
 
     def parse(self, filehandle):
@@ -608,8 +680,9 @@ class Styles:
             for numFmt in numFmtsElement[0].childNodes:
                 if numFmt.nodeType == minidom.Node.ELEMENT_NODE:
                     numFmtId = int(numFmt._attrs['numFmtId'].value)
-                    formatCode = numFmt._attrs['formatCode'].value.lower().replace('\\', '')
-                    self.numFmts[numFmtId] = formatCode
+                    formatCode = numFmt._attrs['formatCode'].value.replace('\\', '')
+                    self.numFmts[numFmtId] = formatCode.lower()
+                    self.numFmtCodes[numFmtId] = formatCode
 
         if styles.namespaceURI:
             cellXfsElement = styles.getElementsByTagNameNS(styles.namespaceURI, "cellXfs")
@@ -639,6 +712,10 @@ class Styles:
         return format_str
 
 
+def _escape_string(value):
+    return value.replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
+
+
 class SharedStrings:
     def __init__(self):
         self.parser = None
@@ -658,7 +735,7 @@ class SharedStrings:
 
     def escape_strings(self):
         for i in range(0, len(self.strings)):
-            self.strings[i] = self.strings[i].replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
+            self.strings[i] = _escape_string(self.strings[i])
 
     def replace_line_breaks(self):
         for i in range(0, len(self.strings)):
@@ -719,6 +796,7 @@ class Sheet:
         self.in_phonetic = False
 
         self.columns = {}
+        self.date_formats = {}
         self.lastRowNum = 0
         self.rowNum = None
         self.colType = None
@@ -743,6 +821,7 @@ class Sheet:
         self.mergeCells = {}
         self.ignore_formats = []
         self.skip_hidden_rows = False
+        self.escape_strings = False
         self.no_line_breaks = False
         self.ignore_percentage = False
 
@@ -774,6 +853,9 @@ class Sheet:
 
     def set_skip_hidden_rows(self, skip_hidden_rows):
         self.skip_hidden_rows = skip_hidden_rows
+
+    def set_escape_strings(self, escape_strings):
+        self.escape_strings = escape_strings
 
     def set_no_line_breaks(self, no_line_breaks):
         self.no_line_breaks = no_line_breaks
@@ -919,10 +1001,16 @@ class Sheet:
                 xfs_numfmt = None
                 if s < len(self.styles.cellXfs):
                     xfs_numfmt = self.styles.cellXfs[s]
+                format_code = None
                 if xfs_numfmt in self.styles.numFmts:
                     format_str = self.styles.numFmts[xfs_numfmt]
+                    format_code = self.styles.numFmtCodes.get(xfs_numfmt)
                 elif xfs_numfmt in STANDARD_FORMATS:
                     format_str = STANDARD_FORMATS[xfs_numfmt]
+                    # the built-in formats 18 and 19 are h:mm AM/PM and h:mm:ss AM/PM
+                    format_code = format_str.replace("am/pm", "AM/PM")
+                if format_code is None:
+                    format_code = format_str
 
                 # get format type
                 if not format_str:
@@ -931,7 +1019,7 @@ class Sheet:
                 if format_str in FORMATS:
                     format_type = FORMATS[format_str]
                 elif re.match(r"^\d+(\.\d+)?$", self.data) and re.match(".*[hsmdyY]", strip_format_literals(format_str)) and not re.match(
-                        r".*\[.*[dmhys].*\]", format_str):
+                        r"[^\[\n]*\[[^dmhys\n]*[dmhys][^\]\n]*\]", format_str):
                     # it must be date format
                     if float(self.data) < 1:
                         format_type = "time"
@@ -963,19 +1051,13 @@ class Sheet:
                             # str(dateformat) - python2.5 bug, see: http://bugs.python.org/issue2782
                             self.data = date.strftime(str(self.dateformat))
                         else:
-                            # hh is a 24-hour hour unless the format has am/pm
-                            hh = "%H"
-                            if "am/pm" in format_str:
-                                hh = "%I"
-                            # ignore ";@", don't know what does it mean right now
-                            # ignore "[$-409], [$-f409], [$-16001]" and similar format codes
-                            dateformat = re.sub(r"\[\$\-[A-z0-9]*\]", "", format_str, count=1) \
-                                .replace(";@", "").replace("yyyy", "%Y").replace("yy", "%y") \
-                                .replace("hh", hh).replace("h", "%I").replace("%H%H", "%H") \
-                                .replace("ss", "%S").replace("dddd", "%A").replace("ddd", "%a").replace("dd", "d").replace("d", "%d") \
-                                .replace("am/pm", "%p").replace("mmmm", "%B").replace("mmm", "%b") \
-                                .replace(":mm", ":%M").replace("m", "%m").replace("%m%m", "%m")
-                            self.data = date.strftime(str(dateformat)).strip()
+                            # the strftime format depends only on the cell format and on AM or PM
+                            key = (format_str, format_code, date.hour < 12)
+                            dateformat = self.date_formats.get(key)
+                            if dateformat is None:
+                                dateformat = date_strftime_format(format_str, format_code, date.hour)
+                                self.date_formats[key] = dateformat
+                            self.data = date.strftime(dateformat).strip()
                     elif format_type == 'time':  # time
                         t = int(round((float(self.data) % 1) * 24 * 60 * 60, 6))  # it should be in seconds
                         d = datetime.time(int((t // 3600) % 24), int((t // 60) % 60), int(t % 60))
@@ -1079,13 +1161,12 @@ class Sheet:
             rng = attrs.get("ref").split(":")
             if len(rng) > 1:
                 start = re.match(r"^([A-Z]+)(\d+)$", rng[0])
-                if (start):
-                    end = re.match(r"^([A-Z]+)(\d+)$", rng[1])
-                    startCol = start.group(1)
-                    endCol = end.group(1)
-                    self.columns_count = 0
-                    for cell in self._range(startCol + "1:" + endCol + "1"):
-                        self.columns_count += 1
+                end = re.match(r"^([A-Z]+)(\d+)$", rng[1])
+                if start and end:
+                    count = column_number(end.group(1)) - column_number(start.group(1)) + 1
+                    # ignore reversed ranges and ranges wider than a worksheet
+                    if 0 < count <= MAX_COLUMNS:
+                        self.columns_count = count
 
     def handleEndElement(self, name):
         has_namespace = name.find(":") > 0
@@ -1097,6 +1178,9 @@ class Sheet:
             t = 0
             for i in self.colNum: t = t * 26 + ord(i) - 64
             d = self.data
+            # Shared strings are already escaped when the workbook is loaded.
+            if self.escape_strings and self.colType != "s":
+                d = _escape_string(d)
             if self.hyperlinks:
                 hyperlink = self.hyperlinks.get(self.cellId)
                 if hyperlink:
@@ -1111,7 +1195,9 @@ class Sheet:
             if self.no_line_breaks:
               d = d.replace("\r", " ").replace("\n", " ").replace("\t", " ")
 
-            self.columns[t - 1 + self.colIndex] = d
+            # a worksheet has no cells beyond column XFD; don't pad rows to such a width
+            if t - 1 + self.colIndex < MAX_COLUMNS:
+                self.columns[t - 1 + self.colIndex] = d
             self.in_cell = False
 
         if self.in_row and (name == 'row' or (has_namespace and name.endswith(':row'))):
@@ -1133,7 +1219,7 @@ class Sheet:
                             val = val.encode("utf-8")
                         d[k] = val
                 if self.spans:
-                    l = self.spans[1]
+                    l = min(self.spans[1], MAX_COLUMNS)
                     if len(d) < l:
                         d += (l - len(d)) * ['']
                 if self.columns_count < 0:
@@ -1141,9 +1227,11 @@ class Sheet:
 
                 # write empty lines
                 if not self.skip_empty_lines:
-                    for i in range(self.lastRowNum, int(self.rowNum) - 1):
+                    # rows are in ascending order; never write empty lines past the last worksheet row
+                    rowNum = int(self.rowNum)
+                    for i in range(self.lastRowNum, min(rowNum, MAX_ROWS) - 1):
                         self.writer.writerow([])
-                    self.lastRowNum = int(self.rowNum)
+                    self.lastRowNum = max(self.lastRowNum, rowNum)
 
                 # write line to csv
                 if not self.skip_empty_lines or d.count('') != len(d):
@@ -1175,22 +1263,17 @@ class Sheet:
             end = re.match(r"^([A-Z]+)(\d+)$", rng[1])
             if not start or not end:
                 return
-            startCol = start.group(1)
+            startCol = column_number(start.group(1))
             startRow = int(start.group(2))
-            endCol = end.group(1)
+            endCol = column_number(end.group(1))
             endRow = int(end.group(2))
-            col = startCol
-            while True:
+            # a reversed range (e.g. "B1:A1") is empty; ignore ranges outside the worksheet
+            if endCol > MAX_COLUMNS or endRow > MAX_ROWS:
+                return
+            for t in range(startCol, endCol + 1):
+                col = column_name(t)
                 for row in range(startRow, endRow + 1):
                     yield col + str(row)
-                if col == endCol:
-                    break
-                t = 0
-                for i in col: t = t * 26 + ord(i) - 64
-                col = ""
-                while t >= 0:
-                    col = chr(t % 26 + 65) + col
-                    t = t // 26 - 1
 
 
 def convert_recursive(path, sheetid, outfile, kwargs, continue_on_error=False, sheetname=None):
@@ -1200,6 +1283,8 @@ def convert_recursive(path, sheetid, outfile, kwargs, continue_on_error=False, s
         fullpath = os.path.join(path, name)
         if os.path.isdir(fullpath):
             convert_recursive(fullpath, sheetid, outfile, kwargs, continue_on_error, sheetname)
+        elif name == '.DS_Store':
+            continue
         else:
             outfilepath = outfile
             if isinstance(outfilepath, type(sys.stdout)):
