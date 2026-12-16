@@ -71,7 +71,7 @@ Also works standalone with only the *xlsx2csv.py* script.
   -q QUOTING, --quoting QUOTING
                         field quoting, 'none' 'minimal' 'nonnumeric' or 'all' (default: 'minimal')
   --hyperlinks, --hyperlinks
-                        include hyperlinks
+                        include external hyperlinks as HTML links (also on Windows)
   -I INCLUDE_SHEET_PATTERN [INCLUDE_SHEET_PATTERN ...], --include_sheet_pattern INCLUDE_SHEET_PATTERN [INCLUDE_SHEET_PATTERN ...]
                         only include sheets with names matching the given pattern, only
                         affects when -a option is enabled.
@@ -100,6 +100,12 @@ Usage from within Python:
 ```
 
 Expat SAX parser is used for XML parsing.
+
+`--hyperlinks` (or `hyperlinks=True` in Python) preserves external worksheet links
+as `<a href='...'>label</a>`. Windows previously emitted only their labels because
+worksheet relationship paths were interpreted as local filesystem paths.
+`python test/test_hyperlink_paths.py` checks both individual links and linked ranges
+using Windows path rules on every platform. Links remain opt-in.
 
 See alternatives:
 

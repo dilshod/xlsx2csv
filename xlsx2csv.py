@@ -27,6 +27,7 @@ __license__ = "MIT"
 __version__ = "0.8.8"
 
 import csv, datetime, zipfile, sys, os, re, signal, io
+import posixpath
 import xml.parsers.expat
 from decimal import Decimal, localcontext, ROUND_HALF_UP
 from xml.dom import minidom
@@ -481,9 +482,9 @@ class Xlsx2csv:
                 writer = csv.writer(outfile, quoting=self.options['quoting'], delimiter=self.options['delimiter'],
                                     lineterminator=self.options['lineterminator'])
 
-                relationships_path = os.path.join(os.path.dirname(sheet_path),
-                                                  "_rels",
-                                                  os.path.basename(sheet_path) + ".rels")
+                relationships_path = posixpath.join(posixpath.dirname(sheet_path),
+                                                     "_rels",
+                                                     posixpath.basename(sheet_path) + ".rels")
                 sheet.relationships = self._parse(Relationships, relationships_path)
                 sheet.set_dateformat(self.options['dateformat'])
                 sheet.set_timeformat(self.options['timeformat'])
