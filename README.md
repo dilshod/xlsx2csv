@@ -70,6 +70,10 @@ Also works standalone with only the *xlsx2csv.py* script.
                         feed (default: '--------')
   -q QUOTING, --quoting QUOTING
                         field quoting, 'none' 'minimal' 'nonnumeric' or 'all' (default: 'minimal')
+  --quotechar QUOTECHAR
+                        character used to quote CSV fields (default: double quote)
+  --escapechar ESCAPECHAR
+                        character used to escape CSV fields when quoting is none (default: none)
   --hyperlinks, --hyperlinks
                         include hyperlinks
   -I INCLUDE_SHEET_PATTERN [INCLUDE_SHEET_PATTERN ...], --include_sheet_pattern INCLUDE_SHEET_PATTERN [INCLUDE_SHEET_PATTERN ...]
@@ -98,6 +102,22 @@ Usage from within Python:
   # Simple usage (but may cause ResourceWarning in modern Python)
   Xlsx2csv("myfile.xlsx", outputencoding="utf-8").convert("myfile.csv")
 ```
+
+To choose CSV quoting and escaping characters:
+
+```sh
+xlsx2csv --delimiter='|' --quotechar="'" input.xlsx output.csv
+xlsx2csv --quoting=none --escapechar='\' input.xlsx output.csv
+```
+
+The Python options are `quotechar` and `escapechar`. Defaults remain a double
+quote and no escape character. Previously these could not be selected, so
+`--quoting=none` failed on fields containing delimiters, quotes or line breaks.
+An escape character also escapes itself. Each CLI option takes one character;
+Python callers can additionally use `quotechar=None` with `quoting=csv.QUOTE_NONE`.
+`--escape` still replaces control characters with text such as `\n`, independently
+of CSV escaping. `python test/test_csv_dialect.py` verifies API and CLI round trips
+with embedded quotes, delimiters, backslashes and line breaks.
 
 Expat SAX parser is used for XML parsing.
 

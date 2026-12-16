@@ -267,6 +267,8 @@ class Xlsx2csv:
        timeformat - override time format
        floatformat - override float format
        quoting - if and how to quote
+       quotechar - CSV field quoting character (default: double quote)
+       escapechar - CSV escape character (default: None)
        delimiter - csv columns delimiter symbol
        sheetdelimiter - sheets delimiter used when processing all sheets
        skip_empty_lines - skip empty lines
@@ -282,6 +284,8 @@ class Xlsx2csv:
         # type: (Union[str, IO[bytes]], **Any) -> None
         options.setdefault("delimiter", ",")
         options.setdefault("quoting", csv.QUOTE_MINIMAL)
+        options.setdefault("quotechar", '"')
+        options.setdefault("escapechar", None)
         options.setdefault("sheetdelimiter", "--------")
         options.setdefault("dateformat", None)
         options.setdefault("timeformat", None)
@@ -479,6 +483,7 @@ class Xlsx2csv:
                     outfile = outfile.open("w+", encoding=self.options['outputencoding'], newline="")
                     closefile = True
                 writer = csv.writer(outfile, quoting=self.options['quoting'], delimiter=self.options['delimiter'],
+                                    quotechar=self.options['quotechar'], escapechar=self.options['escapechar'],
                                     lineterminator=self.options['lineterminator'])
 
                 relationships_path = os.path.join(os.path.dirname(sheet_path),
@@ -1370,6 +1375,10 @@ def main():
                              "or '\\f' for form feed (default: '--------')")
     parser.add_argument("-q", "--quoting", dest="quoting", default="minimal",
                         help="quoting - field quoting in CSV, 'none' 'minimal' 'nonnumeric' or 'all' (default: minimal)")
+    parser.add_argument("--quotechar", dest="quotechar", default='"',
+                        help="character used to quote CSV fields (default: double quote)")
+    parser.add_argument("--escapechar", dest="escapechar", default=None,
+                        help="character used to escape CSV fields when quoting is none (default: none)")
     parser.add_argument("-s", "--sheet", dest="sheetid", default=1, type=inttype,
                         help="sheet number to convert")
     parser.add_argument("--include-hidden-rows", dest="include_hidden_rows", default=False, action="store_true",
@@ -1388,6 +1397,11 @@ def main():
             sys.exit("error: too few arguments" + os.linesep)
         options.infile = args[0]
         options.outfile = len(args) > 1 and args[1] or None
+
+    if len(options.quotechar) != 1:
+        parser.error("--quotechar must be one character")
+    if options.escapechar is not None and len(options.escapechar) != 1:
+        parser.error("--escapechar must be one character")
 
     if len(options.delimiter) == 1:
         pass
@@ -1438,6 +1452,8 @@ def main():
     kwargs = {
         'delimiter': options.delimiter,
         'quoting': options.quoting,
+        'quotechar': options.quotechar,
+        'escapechar': options.escapechar,
         'sheetdelimiter': options.sheetdelimiter,
         'dateformat': options.dateformat,
         'timeformat': options.timeformat,
