@@ -710,9 +710,11 @@ class Styles:
 def _normalize_line_breaks(value):
     # Excel encodes CR as _x000D_ and escapes a literal marker's leading
     # underscore as _x005F_. Decode once, keeping CRLF as one line break.
+    # XML cannot contain NUL. Use it to keep escapes local to one text
+    # run, while still folding a CR and LF in adjacent runs together.
     if "_x000" not in value:
-        return value
-    return re.sub(r"_x005[Ff](_x000[Dd]_)|_x000[Dd]_\n?", lambda m: m.group(1) or "\n", value)
+        return value.replace("\0", "")
+    return re.sub(r"_x005[Ff](_x000[Dd]_)|_x000[Dd]_(?:\x00*\n)?", lambda m: m.group(1) or "\n", value).replace("\0", "")
 
 
 def _escape_string(value):
@@ -760,6 +762,8 @@ class SharedStrings:
         elif name == 't' and self.rPh:
             self.t = False
         elif name == 't' and self.si:
+            if self.value:
+                self.value += "\0"
             self.t = True
         elif name == 'rPh':
             self.rPh = True
@@ -1130,6 +1134,8 @@ class Sheet:
             self.in_phonetic = True
         elif self.in_cell and ((name == 'v' or name == 't') or (has_namespace and (name.endswith(':v') or name.endswith(':t')))):
             self.in_cell_value = not self.in_phonetic
+            if self.in_cell_value and self.colType == "inlineStr" and self.data:
+                self.data += "\0"
         elif self.in_sheet and (name == 'row' or (has_namespace and name.endswith(':row'))) and not (self.skip_hidden_rows and 'hidden' in attrs and attrs['hidden'] in ('1', 'true')):
             self.rowIndex += 1
             if 'r' in attrs:

@@ -32,13 +32,16 @@ class EscapeStringsTests(unittest.TestCase):
     def test_encoded_carriage_returns(self):
         source = os.path.join(os.path.dirname(__file__), 'utf8.xlsx')
         strings = b"""<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<si><t>first_x000D_second_x000D_&#10;last</t></si></sst>"""
+<si><t>first_x000D_second_x000D_&#10;last</t></si>
+<si><r><t>ID_x00</t></r><r><t>0D_end</t></r></si></sst>"""
         sheet = b"""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <sheetData><row r="1">
 <c r="A1" t="s"><v>0</v></c>
 <c r="B1" t="inlineStr"><is><r><t>first_x000D_second_x000D_</t></r><r><t>&#10;last</t></r></is></c>
 <c r="C1" t="str"><v>first_x000D_second_x000D_&#10;last</v></c>
 <c r="D1" t="inlineStr"><is><t>_x005F_x000D_&#10;end</t></is></c>
+<c r="E1" t="s"><v>1</v></c>
+<c r="F1" t="inlineStr"><is><r><t>ID_x00</t></r><r><t>0D_end</t></r></is></c>
 </row></sheetData></worksheet>"""
         parts = {'xl/sharedStrings.xml': strings, 'xl/worksheets/sheet1.xml': sheet}
         workbook = io.BytesIO()
@@ -53,7 +56,8 @@ class EscapeStringsTests(unittest.TestCase):
                     converter.convert(output)
                 output.seek(0)
                 text = sep.join(['first', 'second', 'last'])
-                self.assertEqual(list(csv.reader(output)), [[text, text, text, '_x000D_' + sep + 'end']])
+                self.assertEqual(list(csv.reader(output)), [[text, text, text, '_x000D_' + sep + 'end',
+                                                           'ID_x000D_end', 'ID_x000D_end']])
 
     def test_escape_worksheet_strings(self):
         expected = [[r'\tfirst\nlast\r', r'one\n\ntwo\t', '42']]
