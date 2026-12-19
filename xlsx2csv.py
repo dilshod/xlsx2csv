@@ -707,6 +707,16 @@ class Styles:
         return format_str
 
 
+def _normalize_line_breaks(value):
+    # Excel encodes CR as _x000D_ and escapes a literal marker's leading
+    # underscore as _x005F_. Decode once, keeping CRLF as one line break.
+    # XML cannot contain NUL. Use it to keep escapes local to one text
+    # run, while still folding a CR and LF in adjacent runs together.
+    if "_x000" not in value:
+        return value.replace("\0", "")
+    return re.sub(r"_x005[Ff](_x000[Dd]_)|_x000[Dd]_(?:\x00*\n)?", lambda m: m.group(1) or "\n", value).replace("\0", "")
+
+
 def _escape_string(value):
     return value.replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
 
@@ -752,6 +762,8 @@ class SharedStrings:
         elif name == 't' and self.rPh:
             self.t = False
         elif name == 't' and self.si:
+            if self.value:
+                self.value += "\0"
             self.t = True
         elif name == 'rPh':
             self.rPh = True
@@ -764,14 +776,11 @@ class SharedStrings:
 
         if name == 'si':
             self.si = False
-            self.strings.append(self.value)
+            self.strings.append(_normalize_line_breaks(self.value))
         elif name == 't':
             self.t = False
         elif name == 'rPh':
             self.rPh = False
-
-
-XMLPARSER_WINDOWS_NEWLINE_STR = "_x000D_\n"
 
 
 class Sheet:
@@ -976,19 +985,12 @@ class Sheet:
                     else:
                         self.data = ""
 
-                # Handle cell string data that has \r\n by changing the value that expat uses for the \r to an empty string.
-                # This happens a lot with older versions of excel, and the character conversion is happening inside expat.
-                if self.data.find(XMLPARSER_WINDOWS_NEWLINE_STR) > -1:
-                    self.data = self.data.replace(XMLPARSER_WINDOWS_NEWLINE_STR, "\n")
             elif self.colType == "b":  # boolean
                 format_type = "boolean"
                 self.data = (int(data) == 1 and "TRUE") or (int(data) == 0 and "FALSE") or data
             elif self.colType == "str" or self.colType == "inlineStr":
                 format_type = "string"
 
-                # Again, check for the \r\n change and clear the apply hack
-                if data.find(XMLPARSER_WINDOWS_NEWLINE_STR) > -1:
-                    self.data = self.data.replace(XMLPARSER_WINDOWS_NEWLINE_STR, "\n")
             elif self.s_attr:
                 s = int(self.s_attr)
 
@@ -1132,6 +1134,8 @@ class Sheet:
             self.in_phonetic = True
         elif self.in_cell and ((name == 'v' or name == 't') or (has_namespace and (name.endswith(':v') or name.endswith(':t')))):
             self.in_cell_value = not self.in_phonetic
+            if self.in_cell_value and self.colType == "inlineStr" and self.data:
+                self.data += "\0"
         elif self.in_sheet and (name == 'row' or (has_namespace and name.endswith(':row'))) and not (self.skip_hidden_rows and 'hidden' in attrs and attrs['hidden'] in ('1', 'true')):
             self.rowIndex += 1
             if 'r' in attrs:
@@ -1173,6 +1177,8 @@ class Sheet:
             t = 0
             for i in self.colNum: t = t * 26 + ord(i) - 64
             d = self.data
+            if self.colType in ("str", "inlineStr"):
+                d = _normalize_line_breaks(d)
             # Shared strings are already escaped when the workbook is loaded.
             if self.escape_strings and self.colType != "s":
                 d = _escape_string(d)
