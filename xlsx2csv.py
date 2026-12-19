@@ -373,6 +373,8 @@ class Xlsx2csv:
         if sheetid > 0:
             self._convert(sheetid, outfile)
         else:
+            if hasattr(outfile, "__fspath__"):
+                outfile = os.fsdecode(outfile)
             if isinstance(outfile, str):
                 if not os.path.exists(outfile):
                     os.makedirs(outfile)
