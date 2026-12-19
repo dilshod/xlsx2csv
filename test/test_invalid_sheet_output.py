@@ -10,6 +10,23 @@ from xlsx2csv import SheetNotFoundException, Xlsx2csv, XlsxValueError
 
 
 class InvalidSheetOutputTests(unittest.TestCase):
+    def test_all_sheets_path_directory_matches_string(self):
+        source = Path(__file__).parent / 'sheets_order.xlsx'
+        with tempfile.TemporaryDirectory() as directory:
+            reference = Path(directory) / 'reference'
+            with Xlsx2csv(str(source)) as converter:
+                converter.convert(str(reference), sheetid=0)
+            expected = {f.name: f.read_bytes() for f in reference.glob('*.csv')}
+            self.assertGreater(len(expected), 1)
+            for existing in (False, True):
+                target = Path(directory) / ('existing' if existing else 'new')
+                if existing:
+                    target.mkdir()
+                with Xlsx2csv(str(source)) as converter:
+                    converter.convert(target, sheetid=0)
+                self.assertTrue(target.is_dir())
+                self.assertEqual({f.name: f.read_bytes() for f in target.glob('*.csv')}, expected)
+
     def test_invalid_sheet_preserves_output(self):
         source = Path(__file__).parent / 'sheets.xlsx'
         with tempfile.TemporaryDirectory() as directory:
