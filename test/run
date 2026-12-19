@@ -66,6 +66,7 @@ def compare(case, arguments=[]):
 
 compare("datetime", ["--dateformat=%Y-%m-%d %H:%M:%S"])
 compare("empty_row")
+subprocess.check_call([sys.executable, "test/test_skiprows.py"])
 compare("junk-small")
 compare("last-column-empty")
 compare("sheets", ["-a"])
