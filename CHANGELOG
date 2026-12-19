@@ -1,3 +1,17 @@
+version 0.8.8 (2026-Dec-14):
+ * Security: when converting all sheets to a directory, replace /, \ and : in sheet
+   names used as output file names, so a crafted workbook can't create or overwrite
+   .csv files outside the output directory
+ * Security: ignore dimensions, ranges, cells and rows beyond the worksheet limits,
+   treat reversed ranges as empty and replace a slow date-format regex, so small
+   crafted workbooks can no longer hang the converter or exhaust memory
+ * Print weekday names for ddd and dddd in date formats
+ * Print hh as a two-digit hour in date formats
+ * Read m and mm next to hours or seconds as minutes in date formats
+ * Keep the case of AM/PM and read A/P in date formats
+ * Escape inline and cached worksheet strings with --escape (#159)
+ * Skip Finder metadata (.DS_Store) when converting a directory recursively (#265)
+
 version 0.8.7 (2026-Nov-26):
  * Add --ignore-percentage option to output raw values for percentage formatted cells
  * Support PowerBI exports: rows without an r attribute and namespaced cell text tags (#311)

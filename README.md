@@ -85,7 +85,7 @@ Usage with a folder containing multiple `xlsx` files:
 ```
     python xlsx2csv.py /path/to/input/dir /path/to/output/dir
 ```
-will output each file in the input directory converted to `.csv` in the output directory. If omitting the output directory, it will output the converted files in the input directory.
+will output each file in the input directory converted to `.csv` in the output directory. If omitting the output directory, it will output the converted files in the input directory. Directory conversion skips macOS Finder's `.DS_Store` files, including in subdirectories.
 
 Usage from within Python:
 ```
