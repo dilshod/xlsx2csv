@@ -963,6 +963,8 @@ class Sheet:
             format_type = None
             format_str = "general"
             self.data += data
+            if self.colType == "e":  # Preserve error values regardless of the cell style.
+                return
             if self.colType == "s":  # shared string
                 format_type = "string"
                 # Out-of-range SST index (missing/corrupt sharedStrings) -> empty cell.
