@@ -10,10 +10,10 @@ from xlsx2csv import Xlsx2csv
 
 
 class EscapeStringsTests(unittest.TestCase):
-    def convert(self, **options):
+    def convert(self, xml=None, **options):
         # This workbook stores its text in the worksheet, without sharedStrings.xml.
         source = os.path.join(os.path.dirname(__file__), 'formatted_inline_string.xlsx')
-        xml = b'''<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+        xml = xml or b'''<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <sheetData><row r="1">
 <c r="A1" t="inlineStr"><is><r><t>&#9;first</t></r><r><t>&#10;last&#13;</t></r></is></c>
 <c r="B1" t="str"><v>one&#10;&#10;two&#9;</v></c>
@@ -26,6 +26,7 @@ class EscapeStringsTests(unittest.TestCase):
         output = io.StringIO(newline='')
         with Xlsx2csv(workbook, **options) as converter:
             converter.convert(output)
+        self.assertTrue(output.getvalue().endswith(options.get("lineterminator", "\n")))
         output.seek(0)
         return list(csv.reader(output))
 
@@ -58,6 +59,14 @@ class EscapeStringsTests(unittest.TestCase):
                 text = sep.join(['first', 'second', 'last'])
                 self.assertEqual(list(csv.reader(output)), [[text, text, text, '_x000D_' + sep + 'end',
                                                            'ID_x000D_end', 'ID_x000D_end']])
+
+    def test_encoded_cr_with_cr_row_terminator(self):
+        xml = b'''<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetData><row r="1">
+<c r="A1" t="inlineStr"><is><t>A_x000D_B</t></is></c>
+<c r="B1"><v>42</v></c>
+</row></sheetData></worksheet>'''
+        self.assertEqual(self.convert(xml, lineterminator='\r'), [['A\nB', '42']])
 
     def test_escape_worksheet_strings(self):
         expected = [[r'\tfirst\nlast\r', r'one\n\ntwo\t', '42']]

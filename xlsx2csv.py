@@ -250,6 +250,15 @@ class XlsxValueError(XlsxException):
     pass
 
 
+class _CRTerminatedOutput:
+    def __init__(self, stream):
+        self.stream = stream
+
+    def write(self, row):
+        # csv.writer emits one complete CRLF-terminated record per write.
+        return self.stream.write(row[:-1])
+
+
 class Xlsx2csv:
     """
      Usage:
@@ -478,8 +487,15 @@ class Xlsx2csv:
                 elif hasattr(outfile, "open"):
                     outfile = outfile.open("w+", encoding=self.options['outputencoding'], newline="")
                     closefile = True
-                writer = csv.writer(outfile, quoting=self.options['quoting'], delimiter=self.options['delimiter'],
-                                    lineterminator=self.options['lineterminator'])
+                output = outfile
+                terminator = self.options['lineterminator']
+                # Before Python 3.11, QUOTE_MINIMAL only quotes LF if it is
+                # part of the terminator. Keep embedded LF inside the field.
+                if sys.version_info < (3, 11) and terminator == '\r' and self.options['quoting'] == csv.QUOTE_MINIMAL:
+                    output = _CRTerminatedOutput(outfile)
+                    terminator = '\r\n'
+                writer = csv.writer(output, quoting=self.options['quoting'], delimiter=self.options['delimiter'],
+                                    lineterminator=terminator)
 
                 relationships_path = os.path.join(os.path.dirname(sheet_path),
                                                   "_rels",
