@@ -367,9 +367,7 @@ class Xlsx2csv:
         # type: (Union[str, TextIO], int, Optional[str]) -> None
         """outfile - path to file or filehandle"""
         if hasattr(outfile, "__fspath__"):
-            outfile = os.fspath(outfile)
-            if isinstance(outfile, bytes):
-                outfile = os.fsdecode(outfile)
+            outfile = os.fsdecode(outfile)
         if sheetname:
             sheetid = self.getSheetIdByName(sheetname)
             if not sheetid:

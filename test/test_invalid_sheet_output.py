@@ -20,6 +20,13 @@ class InvalidSheetOutputTests(unittest.TestCase):
                 converter.convert(PurePath(target))
             self.assertEqual(target.read_bytes(), reference.read_bytes())
 
+            class BytesPath:
+                def __fspath__(self):
+                    return os.fsencode(str(Path(directory) / 'bytes.csv'))
+            with Xlsx2csv(str(source)) as converter:
+                converter.convert(BytesPath())
+            self.assertEqual((Path(directory) / 'bytes.csv').read_bytes(), reference.read_bytes())
+
     def test_all_sheets_path_directory_matches_string(self):
         source = Path(__file__).parent / 'sheets_order.xlsx'
         with tempfile.TemporaryDirectory() as directory:
