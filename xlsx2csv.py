@@ -498,6 +498,7 @@ class Xlsx2csv:
                 sheet.set_no_line_breaks(self.options['no_line_breaks'])
                 sheet.set_ignore_percentage(self.options['ignore_percentage'])
                 sheet.set_escape_strings(self.options['escape_strings'])
+                sheet.set_ignore_invalid_char_data(self.options['ignore_invalid_char_data'])
                 sheet.to_csv(writer)
             finally:
                 sheet_file.close()
@@ -817,6 +818,7 @@ class Sheet:
         self.ignore_formats = []
         self.skip_hidden_rows = False
         self.escape_strings = False
+        self.ignore_invalid_char_data = False
         self.no_line_breaks = False
         self.ignore_percentage = False
 
@@ -851,6 +853,9 @@ class Sheet:
 
     def set_escape_strings(self, escape_strings):
         self.escape_strings = escape_strings
+
+    def set_ignore_invalid_char_data(self, ignore_invalid_char_data):
+        self.ignore_invalid_char_data = ignore_invalid_char_data
 
     def set_no_line_breaks(self, no_line_breaks):
         self.no_line_breaks = no_line_breaks
@@ -1115,7 +1120,7 @@ class Sheet:
                             self.data = ("%f" % float(self.data)).rstrip('0').rstrip('.')
 
                 except (ValueError, OverflowError):  # this catch must be removed, it's hiding potential problems
-                    if self.options['ignore_invalid_char_data']:
+                    if self.ignore_invalid_char_data:
                         # If invalid character data or excel formulas are encountered,
                         # we set the data to empty string to avoid conversion errors
                         self.data = ""
