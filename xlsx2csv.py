@@ -782,6 +782,7 @@ class Sheet:
 
         self.in_sheet = False
         self.in_row = False
+        self.in_hidden_row = False
         self.in_cell = False
         self.in_cell_value = False
         self.in_phonetic = False
@@ -1134,7 +1135,8 @@ class Sheet:
             else:
                 self.colIndex += 1
             self.data = ""
-            self.in_cell = True
+            # of a hidden row only the top-left cells of merged ranges are read
+            self.in_cell = not self.in_hidden_row or self.mergeCells.get(self.cellId, {}).get('copyFrom') == self.cellId
         elif self.in_cell and (name == 'rPh' or (has_namespace and name.endswith(':rPh'))):
             self.in_phonetic = True
         elif self.in_cell and ((name == 'v' or name == 't') or (has_namespace and (name.endswith(':v') or name.endswith(':t')))):
@@ -1146,6 +1148,7 @@ class Sheet:
             else:
                 self.rowNum = str(self.rowIndex)
             self.in_row = True
+            self.in_hidden_row = False
             self.colIndex = 0
             self.colNum = ""
             self.columns = {}
@@ -1155,6 +1158,12 @@ class Sheet:
         elif self.in_sheet and (name == 'row' or (has_namespace and name.endswith(':row'))):
             # skipped hidden row: it is not a gap, so don't write an empty line for it
             self.lastRowNum += 1
+            # but a merged range can start in it, and the visible rows need that value
+            if self.mergeCells and 'r' in attrs:
+                self.rowNum = attrs['r']
+                self.in_row = True
+                self.in_hidden_row = True
+                self.columns = {}
 
         elif name == 'sheetData' or (has_namespace and name.endswith(':sheetData')):
             self.in_sheet = True
@@ -1192,7 +1201,7 @@ class Sheet:
                                 self.mergeCells[self.colNum + self.rowNum]['copyFrom'] == self.colNum + self.rowNum:
                     self.mergeCells[self.colNum + self.rowNum]['value'] = d
                 else:
-                    d = self.mergeCells[self.mergeCells[self.colNum + self.rowNum]['copyFrom']]['value']
+                    d = self.mergeCells[self.mergeCells[self.colNum + self.rowNum]['copyFrom']].get('value', "")
 
             if self.no_line_breaks:
               d = d.replace("\r", " ").replace("\n", " ").replace("\t", " ")
@@ -1203,7 +1212,7 @@ class Sheet:
             self.in_cell = False
 
         if self.in_row and (name == 'row' or (has_namespace and name.endswith(':row'))):
-            if len(self.columns.keys()) > 0:
+            if len(self.columns.keys()) > 0 and not self.in_hidden_row:
                 if min(self.columns.keys()) < 0: # Weird
                     d = []
                     keys = self.columns.keys()
