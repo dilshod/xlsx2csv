@@ -1371,7 +1371,7 @@ def main():
     parser.add_argument("--skipemptycolumns", dest="skip_trailing_columns", default=False, action="store_true",
                         help="skip trailing empty columns")
     parser.add_argument("-p", "--sheetdelimiter", dest="sheetdelimiter", default="--------",
-                        help="sheet delimiter used to separate sheets, pass '' if you do not need a delimiter, or 'x07' "
+                        help="text used to separate sheets, pass '' if you do not need a delimiter, or 'x07' "
                              "or '\\f' for form feed (default: '--------')")
     parser.add_argument("-q", "--quoting", dest="quoting", default="minimal",
                         help="quoting - field quoting in CSV, 'none' 'minimal' 'nonnumeric' or 'all' (default: minimal)")
@@ -1429,16 +1429,10 @@ def main():
     else:
         sys.exit("error: invalid line terminator\n")
 
-    if options.sheetdelimiter == '--------':
-        pass
-    elif options.sheetdelimiter == '':
-        pass
-    elif options.sheetdelimiter == '\\f':
+    if options.sheetdelimiter == '\\f':
         options.sheetdelimiter = '\f'
-    elif options.sheetdelimiter[0] == 'x':
+    elif re.match(r'^x[0-9]+\Z', options.sheetdelimiter):
         options.sheetdelimiter = chr(int(options.sheetdelimiter[1:]))
-    else:
-        sys.exit("error: invalid sheet delimiter\n")
 
     kwargs = {
         'delimiter': options.delimiter,

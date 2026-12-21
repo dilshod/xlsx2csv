@@ -65,7 +65,7 @@ Also works standalone with only the *xlsx2csv.py* script.
   -i, --ignoreempty     skip empty lines
   -e, --escape          escape \r\n\t characters
   -p SHEETDELIMITER, --sheetdelimiter SHEETDELIMITER
-                        sheet delimiter used to separate sheets, pass '' if
+                        text used to separate sheets, pass '' if
                         you do not need a delimiter, or 'x07' or '\\f' for form
                         feed (default: '--------')
   -q QUOTING, --quoting QUOTING
@@ -80,6 +80,13 @@ Also works standalone with only the *xlsx2csv.py* script.
                         affects when -a option is enabled.
   -m, --merge-cells     merge cells
 ```
+
+When exporting all sheets to one stream, `--sheetdelimiter='=== next sheet ==='`
+accepts arbitrary text. Earlier versions rejected custom text even though sheet
+headers are not CSV column delimiters. An empty string omits the headers; `x07`,
+`x33` and `\f` still mean a character code or form feed. A literal such as `xlsx`
+is preserved. `python test/test_sheet_delimiters.py` checks these CLI forms.
+Column delimiters (`-d`) must still be a single character.
 
 Usage with a folder containing multiple `xlsx` files:
 ```
