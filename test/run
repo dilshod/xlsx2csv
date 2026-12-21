@@ -65,6 +65,7 @@ def compare(case, arguments=[]):
 
 
 compare("datetime", ["--dateformat=%Y-%m-%d %H:%M:%S"])
+subprocess.check_call([sys.executable, "test/test_scientific_dates.py"])
 compare("empty_row")
 compare("junk-small")
 compare("last-column-empty")
