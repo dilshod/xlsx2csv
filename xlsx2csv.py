@@ -26,7 +26,7 @@ __author__ = "Dilshod Temirkhodjaev <tdilshod@gmail.com>"
 __license__ = "MIT"
 __version__ = "0.8.8"
 
-import csv, datetime, zipfile, sys, os, re, signal, io
+import csv, datetime, math, zipfile, sys, os, re, signal, io
 import xml.parsers.expat
 from decimal import Decimal, localcontext, ROUND_HALF_UP
 from xml.dom import minidom
@@ -1042,6 +1042,10 @@ class Sheet:
                             if 1 <= serial < 60:
                                 serial += 1
                             date = datetime.datetime(1899, 12, 30) + datetime.timedelta(serial)
+                        # Excel rounds a date-time to the nearest second, it doesn't truncate:
+                        # 12:00:00.6 shows as 12:00:01 and 23:59:59.6 as the next day
+                        if not (self.dateformat and '%f' in self.dateformat):
+                            date = (date + datetime.timedelta(microseconds=500000)).replace(microsecond=0)
                         if self.dateformat:
                             # str(dateformat) - python2.5 bug, see: http://bugs.python.org/issue2782
                             self.data = date.strftime(str(self.dateformat))
@@ -1054,7 +1058,8 @@ class Sheet:
                                 self.date_formats[key] = dateformat
                             self.data = date.strftime(dateformat).strip()
                     elif format_type == 'time':  # time
-                        t = int(round((float(self.data) % 1) * 24 * 60 * 60, 6))  # it should be in seconds
+                        # seconds, rounded to the nearest one as Excel shows them
+                        t = int(math.floor((float(self.data) % 1) * 24 * 60 * 60 + 0.5)) % (24 * 60 * 60)
                         d = datetime.time(int((t // 3600) % 24), int((t // 60) % 60), int(t % 60))
                         self.data = d.strftime(self.timeformat)
                     elif format_type == 'float':
