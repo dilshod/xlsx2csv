@@ -32,6 +32,7 @@ Also works standalone with only the *xlsx2csv.py* script.
                    [-f DATEFORMAT] [--floatformat FLOATFORMAT]
                    [-i] [-e] [-p SHEETDELIMITER]
                    [--hyperlinks]
+                   [--list-sheets]
                    [-I INCLUDE_SHEET_PATTERN [INCLUDE_SHEET_PATTERN ...]]
                    [-E EXCLUDE_SHEET_PATTERN [EXCLUDE_SHEET_PATTERN ...]] [-m]
                    xlsxfile [outfile]
@@ -46,6 +47,7 @@ Also works standalone with only the *xlsx2csv.py* script.
   -h, --help            show this help message and exit
   -v, --version         show program's version number and exit
   -a, --all             export all sheets
+  --list-sheets         list sheet indices and names without converting cells
   -c OUTPUTENCODING, --outputencoding OUTPUTENCODING
                         encoding of output CSV **Python 3 only** (default: utf-8)
   -s SHEETID, --sheet SHEETID
@@ -80,6 +82,21 @@ Also works standalone with only the *xlsx2csv.py* script.
                         affects when -a option is enabled.
   -m, --merge-cells     merge cells
 ```
+
+To inspect a workbook before choosing a sheet:
+
+```sh
+xlsx2csv --list-sheets input.xlsx
+```
+
+This prints tab-separated index/name rows to stdout, in workbook order. Indices
+start at 1 and can be passed to `--sheet`. All sheets are listed, including hidden
+sheets, and names containing tabs or newlines are CSV-quoted. This avoids exporting
+cell data just to discover sheet names; Python callers can also read
+`converter.workbook.sheets`. Listing accepts one workbook or `-` for stdin, and
+does not accept a directory or output path. Use shell redirection to save the list.
+`python test/test_list_sheets.py` covers ordering, hidden and Unicode names,
+stdin, and listing without parsing worksheet cells.
 
 Usage with a folder containing multiple `xlsx` files:
 ```
