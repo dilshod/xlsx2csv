@@ -366,6 +366,10 @@ class Xlsx2csv:
     def convert(self, outfile, sheetid=1, sheetname=None):
         # type: (Union[str, TextIO], int, Optional[str]) -> None
         """outfile - path to file or filehandle"""
+        if hasattr(outfile, "__fspath__"):
+            outfile = os.fspath(outfile)
+            if isinstance(outfile, bytes):
+                outfile = os.fsdecode(outfile)
         if sheetname:
             sheetid = self.getSheetIdByName(sheetname)
             if not sheetid:
@@ -373,17 +377,11 @@ class Xlsx2csv:
         if sheetid > 0:
             self._convert(sheetid, outfile)
         else:
-            if hasattr(outfile, "__fspath__"):
-                outfile = os.fsdecode(outfile)
             if isinstance(outfile, str):
                 if not os.path.exists(outfile):
                     os.makedirs(outfile)
                 elif os.path.isfile(outfile):
                     raise OutFileAlreadyExistsException("File " + str(outfile) + " already exists!")
-            elif hasattr(outfile, "open"):
-                if outfile.exists():
-                    raise OutFileAlreadyExistsException("File " + str(outfile) + " already exists!")
-                outfile = outfile.open("w+", encoding=self.options['outputencoding'], newline="")
 
             for s in self.workbook.sheets:
                 sheetname = s['name']
@@ -476,9 +474,6 @@ class Xlsx2csv:
                         outfile = open(outfile, 'w+', encoding=self.options['outputencoding'], newline="")
                     else:
                         raise XlsxException("error: version of your Python is not supported: " + str(sys.version_info) + "\n")
-                    closefile = True
-                elif hasattr(outfile, "open"):
-                    outfile = outfile.open("w+", encoding=self.options['outputencoding'], newline="")
                     closefile = True
                 writer = csv.writer(outfile, quoting=self.options['quoting'], delimiter=self.options['delimiter'],
                                     lineterminator=self.options['lineterminator'])

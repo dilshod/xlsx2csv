@@ -3,13 +3,23 @@ import sys
 import tempfile
 import unittest
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePath
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from xlsx2csv import SheetNotFoundException, Xlsx2csv, XlsxValueError
 
 
 class InvalidSheetOutputTests(unittest.TestCase):
+    def test_single_sheet_path_matches_string(self):
+        source = Path(__file__).parent / 'sheets_order.xlsx'
+        with tempfile.TemporaryDirectory() as directory:
+            reference = Path(directory) / 'reference.csv'
+            target = Path(directory) / 'sheet.csv'
+            with Xlsx2csv(str(source)) as converter:
+                converter.convert(str(reference))
+                converter.convert(PurePath(target))
+            self.assertEqual(target.read_bytes(), reference.read_bytes())
+
     def test_all_sheets_path_directory_matches_string(self):
         source = Path(__file__).parent / 'sheets_order.xlsx'
         with tempfile.TemporaryDirectory() as directory:
