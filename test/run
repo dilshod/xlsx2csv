@@ -105,6 +105,8 @@ compare("two_digit_hours")
 compare("minutes")
 compare("am_pm")
 compare("round_seconds", ["--timeformat=%H:%M:%S"])
+compare("rounded_times")
+compare("rounded_times", ["--dateformat=%Y-%m-%d %H:%M:%S"])
 
 
 def test_dir_sheetname():
