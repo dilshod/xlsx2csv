@@ -363,11 +363,15 @@ class Xlsx2csv:
                 return s['index']
         return None
 
-    def convert(self, outfile, sheetid=1, sheetname=None):
-        # type: (Union[str, TextIO], int, Optional[str]) -> None
+    def convert(self, outfile, sheetid=None, sheetname=None):
+        # type: (Union[str, TextIO], Optional[int], Optional[str]) -> None
         """outfile - path to file or filehandle"""
         if hasattr(outfile, "__fspath__"):
             outfile = os.fsdecode(outfile)
+        if sheetname is None:
+            sheetname = self.options.get("sheetname")
+        if sheetid is None:
+            sheetid = self.options.get("sheetid", 1)
         if sheetname:
             sheetid = self.getSheetIdByName(sheetname)
             if not sheetid:
