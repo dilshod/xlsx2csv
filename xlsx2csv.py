@@ -193,7 +193,7 @@ def am_pm_text(format_code, hour):
 def date_strftime_format(format_str, format_code, hour):
     """Return the strftime format for an Excel date format code, for a time
     at the given hour (the AM/PM text depends on it)."""
-    # hh is a 24-hour hour unless the format has am/pm or a/p
+    # h and hh are 24-hour hours unless the format has am/pm or a/p
     ampm = am_pm_text(format_code, hour)
     hh = "%H"
     if ampm is not None:
@@ -203,7 +203,7 @@ def date_strftime_format(format_str, format_code, hour):
     dateformat = re.sub(r"\[\$\-[A-z0-9]*\]", "", format_str, count=1) \
         .replace("am/pm", "%p").replace("a/p", "%p") \
         .replace(";@", "").replace("yyyy", "%Y").replace("yy", "%y") \
-        .replace("hh", hh).replace("h", "%I").replace("%H%H", "%H") \
+        .replace("hh", hh).replace("h", hh).replace("%H%H", "%H") \
         .replace("ss", "%S").replace("dddd", "%A").replace("ddd", "%a").replace("dd", "d").replace("d", "%d") \
         .replace("mmmm", "%B").replace("mmm", "%b")
     # m or mm right after an hour or right before seconds is minutes
