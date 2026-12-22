@@ -915,12 +915,16 @@ class Sheet:
         end = data.find(">", start)
         worksheet = data[start: end + 1]
 
-        # find hyperlinks part
-        start = data.find("<hyperlinks>")
-        if start < 0:
+        # find hyperlinks part; the element may carry a count attribute,
+        # e.g. <hyperlinks count="5">
+        start = data.find("<hyperlinks")
+        if start < 0 or data[start + 11:start + 12] not in (" ", ">", "\t", "\r", "\n", "/"):
             # hyperlinks not found
             return
         end = data.find("</hyperlinks>")
+        if end < 0:
+            # empty <hyperlinks/> element
+            return
         data = data[start: end + 13]
 
         # parse hyperlinks
