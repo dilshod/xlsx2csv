@@ -952,12 +952,23 @@ class Sheet:
         self.parser = xml.parsers.expat.ParserCreate()
         self.parser.buffer_text = True
         self.parser.CharacterDataHandler = self.handleCharData
+        if self.mergeCells:
+            self.parser.CharacterDataHandler = self.handleMergeCellsCharData
         self.parser.StartElementHandler = self.handleStartElement
         self.parser.EndElementHandler = self.handleEndElement
         if self.filedata:
             self.parser.Parse(self.filedata)
         else:
             self.parser.ParseFile(self.filehandle)
+
+    def handleMergeCellsCharData(self, data):
+        try:
+            self.handleCharData(data)
+        except Exception:
+            if not self.in_hidden_row:
+                raise
+            # the hidden row is not written, only a visible cell that copies this value needs it
+            self.mergeCells[self.cellId]['error'] = sys.exc_info()[1]
 
     def handleCharData(self, data):
         if self.in_cell_value:
@@ -1136,7 +1147,7 @@ class Sheet:
                 self.colIndex += 1
             self.data = ""
             # of a hidden row only the top-left cells of merged ranges are read
-            self.in_cell = not self.in_hidden_row or self.mergeCells.get(self.cellId, {}).get('copyFrom') == self.cellId
+            self.in_cell = not self.in_hidden_row or (self.cellId in self.mergeCells and self.mergeCells[self.cellId].get('copyFrom') == self.cellId)
         elif self.in_cell and (name == 'rPh' or (has_namespace and name.endswith(':rPh'))):
             self.in_phonetic = True
         elif self.in_cell and ((name == 'v' or name == 't') or (has_namespace and (name.endswith(':v') or name.endswith(':t')))):
@@ -1201,7 +1212,10 @@ class Sheet:
                                 self.mergeCells[self.colNum + self.rowNum]['copyFrom'] == self.colNum + self.rowNum:
                     self.mergeCells[self.colNum + self.rowNum]['value'] = d
                 else:
-                    d = self.mergeCells[self.mergeCells[self.colNum + self.rowNum]['copyFrom']].get('value', "")
+                    topLeft = self.mergeCells[self.mergeCells[self.colNum + self.rowNum]['copyFrom']]
+                    if 'error' in topLeft:
+                        raise topLeft['error']
+                    d = topLeft.get('value', "")
 
             if self.no_line_breaks:
               d = d.replace("\r", " ").replace("\n", " ").replace("\t", " ")
