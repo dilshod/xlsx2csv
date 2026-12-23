@@ -170,6 +170,15 @@ def column_name(number):
     return name
 
 
+def round_half_up(number, digits):
+    """Format a decimal number with the given count of decimal places. Excel
+    rounds .5 away from zero and doesn't show a minus sign for zero."""
+    with localcontext() as ctx:
+        ctx.prec = 400  # enough for any float
+        rounded = number.quantize(Decimal(10) ** -digits, ROUND_HALF_UP)
+        return "{0:f}".format(rounded or abs(rounded))
+
+
 def strip_format_literals(format_str):
     """Remove literal text from a number format code: quoted text such as
     0 "pcs" and _x / *x padding. What is left holds only format characters."""
@@ -1095,21 +1104,18 @@ class Sheet:
                                     L = len(re.match(r"[0#?]*", frac).group())
                                     if '%' in fmt:
                                         L += 2
-                                self.data = ("%." + str(L) + "f") % data
+                                # repr is the shortest form: 2.675 and not 2.6749999999999998
+                                self.data = round_half_up(Decimal(repr(data)), L)
                         else:
                             # unsupported float formatting
                             self.data = ("%f" % data).rstrip('0').rstrip('.')
                     elif format_type == 'percentage':
                         if not self.ignore_percentage:
-                            # Always round .5 up, not to nearest even as round() does.
-                            with localcontext() as ctx:
-                                ctx.rounding = ROUND_HALF_UP
-                                if format_str == "0.00%":
-                                    quant = "1.00"
-                                else:
-                                    quant = "1"
-                                data = (Decimal(self.data) * 100).quantize(Decimal(quant))
-                                self.data = str(data) + "%"
+                            digits = 0
+                            if format_str == "0.00%":
+                                digits = 2
+                            data = Decimal(repr(float(self.data))) * 100
+                            self.data = round_half_up(data, digits) + "%"
                         else:
                             # When ignoring percentage formatting, output the raw decimal value
                             self.data = ("%f" % float(self.data)).rstrip('0').rstrip('.')
