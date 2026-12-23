@@ -25,6 +25,32 @@ class StylesTests(unittest.TestCase):
         sheet.to_csv(csv.writer(output, lineterminator='\n'))
         self.assertEqual(output.getvalue(), '1,#GETTING_DATA,#NV,25.00%\n')
 
+    def test_literal_text_in_formats(self):
+        # 45000.75 is 2023-03-15 18:00
+        cases = [
+            ('d" de "mmmm" de "yyyy', '15 de March de 2023'),
+            ('[$-416]d\\ "de"\\ mmmm;@', '15 de March'),
+            ('yyyy-mm-dd\\Thh:mm:ss"Z"', '2023-03-15T18:00:00Z'),
+            ('hh"h"mm"min"', '18h00min'),
+            ('"Day: "dd/mm/yyyy', 'Day: 15/03/2023'),
+            ('d "100%d"', '15 100%d'),
+            ('yyyy\\-mm\\-dd', '2023-03-15'),
+            ('0.00\\d', '45000.75'),
+            ('0\\m', '45000.75'),
+        ]
+        for code, expected in cases:
+            with self.subTest(code=code):
+                styles = Styles()
+                styles.parse(io.BytesIO(('''<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode="%s"/></numFmts>
+<cellXfs count="1"><xf numFmtId="164"/></cellXfs>
+</styleSheet>''' % code.replace('"', '&quot;')).encode('utf-8')))
+                xml = b'<worksheet><sheetData><row r="1"><c r="A1" s="0"><v>45000.75</v></c></row></sheetData></worksheet>'
+                output = io.StringIO()
+                sheet = Sheet(Workbook(), SharedStrings(), styles, io.BytesIO(xml))
+                sheet.to_csv(csv.writer(output, lineterminator='\n'))
+                self.assertEqual(output.getvalue(), expected + '\n')
+
     def test_unformattable_value_raises_or_is_ignored(self):
         styles = Styles()
         styles.parse(io.BytesIO(b'''<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
