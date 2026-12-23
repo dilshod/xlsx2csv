@@ -176,6 +176,16 @@ def strip_format_literals(format_str):
     return re.sub(r'"[^"]*"|[_*].', '', format_str)
 
 
+def unescape_format(format_code):
+    """Remove the backslashes from a number format code. An escaped letter,
+    such as \\d, is literal text, so it is quoted instead."""
+    def unescape(match):
+        if match.group(1):
+            return '"%s"' % match.group(1)
+        return match.group().replace('\\', '')
+    return re.sub(r'"[^"]*"|\\([^\W\d_])|\\', unescape, format_code)
+
+
 def am_pm_text(format_code, hour):
     """Return the AM/PM or A/P text Excel shows for the hour, in the case the
     format code uses for that half of the day, or None if there is none."""
@@ -195,6 +205,9 @@ def date_strftime_format(format_str, format_code, hour):
     at the given hour (the AM/PM text depends on it)."""
     # hh is a 24-hour hour unless the format has am/pm or a/p
     ampm = am_pm_text(format_code, hour)
+    # keep literal text out of the replacements below
+    literals = re.findall(r'"([^"]*)"', format_code)
+    format_str = re.sub(r'"[^"]*"', "\0", format_str)
     hh = "%H"
     if ampm is not None:
         hh = "%I"
@@ -213,6 +226,8 @@ def date_strftime_format(format_str, format_code, hour):
     if ampm is not None:
         # Excel keeps the case the format uses: am/pm gives pm, A/P gives P
         dateformat = dateformat.replace("%p", ampm)
+    for literal in literals:
+        dateformat = dateformat.replace("\0", literal.replace("%", "%%"), 1)
     return str(dateformat)
 
 
@@ -671,7 +686,7 @@ class Styles:
             for numFmt in numFmtsElement[0].childNodes:
                 if numFmt.nodeType == minidom.Node.ELEMENT_NODE:
                     numFmtId = int(numFmt._attrs['numFmtId'].value)
-                    formatCode = numFmt._attrs['formatCode'].value.replace('\\', '')
+                    formatCode = unescape_format(numFmt._attrs['formatCode'].value)
                     self.numFmts[numFmtId] = formatCode.lower()
                     self.numFmtCodes[numFmtId] = formatCode
 
