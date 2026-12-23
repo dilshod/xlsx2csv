@@ -943,6 +943,8 @@ class Sheet:
             if not rel:
                 continue
             target = rel.get('target')
+            if 'location' in attrs.keys():
+                target += '#' + str(attrs['location'].value)
             for cell in self._range(ref):
                 self.hyperlinks[cell] = target
 
