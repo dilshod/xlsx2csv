@@ -50,6 +50,23 @@ class StylesTests(unittest.TestCase):
         styles.parse(io.BytesIO(xml))
         self.assertEqual(styles.cellXfs, [1, 0])
 
+    def test_mmmmm_format_is_first_letter_of_month(self):
+        # Excel: mmmmm displays the month as a single letter (J to D),
+        # unlike mmmm (full name) followed by m (month number).
+        styles = Styles()
+        styles.parse(io.BytesIO(b'''<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="2"><numFmt numFmtId="164" formatCode="mmmmm yyyy"/><numFmt numFmtId="165" formatCode="dd mmmmm"/></numFmts>
+<cellXfs count="2"><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs>
+</styleSheet>'''))
+        # 45306 = 2024-01-15, 45550 = 2024-09-15, 45641 = 2024-12-15
+        xml = b'''<worksheet><sheetData><row r="1">
+<c r="A1" s="0"><v>45306</v></c><c r="B1" s="0"><v>45550</v></c><c r="C1" s="1"><v>45641</v></c>
+</row></sheetData></worksheet>'''
+        output = io.StringIO()
+        sheet = Sheet(Workbook(), SharedStrings(), styles, io.BytesIO(xml))
+        sheet.to_csv(csv.writer(output, lineterminator='\n'))
+        self.assertEqual(output.getvalue(), 'J 2024,S 2024,15 D\n')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -190,9 +190,10 @@ def am_pm_text(format_code, hour):
     return pm
 
 
-def date_strftime_format(format_str, format_code, hour):
+def date_strftime_format(format_str, format_code, hour, month_initial=""):
     """Return the strftime format for an Excel date format code, for a time
-    at the given hour (the AM/PM text depends on it)."""
+    at the given hour (the AM/PM text depends on it) in a month whose name
+    starts with month_initial (the mmmmm code depends on it)."""
     # hh is a 24-hour hour unless the format has am/pm or a/p
     ampm = am_pm_text(format_code, hour)
     hh = "%H"
@@ -200,8 +201,13 @@ def date_strftime_format(format_str, format_code, hour):
         hh = "%I"
     # ignore ";@", don't know what does it mean right now
     # ignore "[$-409], [$-f409], [$-16001]" and similar format codes
+    # mmmmm is the first letter of the month name; strftime has no code
+    # for it, so put the letter itself in. It is upper case and every
+    # replacement below matches lower case codes, so it survives them.
+    # It must go before mmmm, which would otherwise eat four of the five.
     dateformat = re.sub(r"\[\$\-[A-z0-9]*\]", "", format_str, count=1) \
         .replace("am/pm", "%p").replace("a/p", "%p") \
+        .replace("mmmmm", month_initial) \
         .replace(";@", "").replace("yyyy", "%Y").replace("yy", "%y") \
         .replace("hh", hh).replace("h", "%I").replace("%H%H", "%H") \
         .replace("ss", "%S").replace("dddd", "%A").replace("ddd", "%a").replace("dd", "d").replace("d", "%d") \
@@ -1052,11 +1058,14 @@ class Sheet:
                             # str(dateformat) - python2.5 bug, see: http://bugs.python.org/issue2782
                             self.data = date.strftime(str(self.dateformat))
                         else:
-                            # the strftime format depends only on the cell format and on AM or PM
-                            key = (format_str, format_code, date.hour < 12)
+                            # the strftime format depends only on the cell format, on AM or PM
+                            # and on the month (for the mmmmm first-letter code)
+                            key = (format_str, format_code, date.hour < 12, date.month)
                             dateformat = self.date_formats.get(key)
                             if dateformat is None:
-                                dateformat = date_strftime_format(format_str, format_code, date.hour)
+                                month_initial = date.strftime("%B")[0].upper()
+                                dateformat = date_strftime_format(
+                                    format_str, format_code, date.hour, month_initial)
                                 self.date_formats[key] = dateformat
                             self.data = date.strftime(dateformat).strip()
                     elif format_type == 'time':  # time
