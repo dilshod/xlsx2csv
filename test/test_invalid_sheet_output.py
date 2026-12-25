@@ -3,13 +3,47 @@ import sys
 import tempfile
 import unittest
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePath
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from xlsx2csv import SheetNotFoundException, Xlsx2csv, XlsxValueError
 
 
 class InvalidSheetOutputTests(unittest.TestCase):
+    def test_single_sheet_path_matches_string(self):
+        source = Path(__file__).parent / 'sheets_order.xlsx'
+        with tempfile.TemporaryDirectory() as directory:
+            reference = Path(directory) / 'reference.csv'
+            target = Path(directory) / 'sheet.csv'
+            with Xlsx2csv(str(source)) as converter:
+                converter.convert(str(reference))
+                converter.convert(PurePath(target))
+            self.assertEqual(target.read_bytes(), reference.read_bytes())
+
+            class BytesPath:
+                def __fspath__(self):
+                    return os.fsencode(str(Path(directory) / 'bytes.csv'))
+            with Xlsx2csv(str(source)) as converter:
+                converter.convert(BytesPath())
+            self.assertEqual((Path(directory) / 'bytes.csv').read_bytes(), reference.read_bytes())
+
+    def test_all_sheets_path_directory_matches_string(self):
+        source = Path(__file__).parent / 'sheets_order.xlsx'
+        with tempfile.TemporaryDirectory() as directory:
+            reference = Path(directory) / 'reference'
+            with Xlsx2csv(str(source)) as converter:
+                converter.convert(str(reference), sheetid=0)
+            expected = {f.name: f.read_bytes() for f in reference.glob('*.csv')}
+            self.assertGreater(len(expected), 1)
+            for existing in (False, True):
+                target = Path(directory) / ('existing' if existing else 'new')
+                if existing:
+                    target.mkdir()
+                with Xlsx2csv(str(source)) as converter:
+                    converter.convert(target, sheetid=0)
+                self.assertTrue(target.is_dir())
+                self.assertEqual({f.name: f.read_bytes() for f in target.glob('*.csv')}, expected)
+
     def test_invalid_sheet_preserves_output(self):
         source = Path(__file__).parent / 'sheets.xlsx'
         with tempfile.TemporaryDirectory() as directory:

@@ -26,7 +26,8 @@ __author__ = "Dilshod Temirkhodjaev <tdilshod@gmail.com>"
 __license__ = "MIT"
 __version__ = "0.8.8"
 
-import csv, datetime, zipfile, sys, os, re, signal, io
+import binascii
+import csv, datetime, math, zipfile, sys, os, re, signal, io
 import xml.parsers.expat
 from decimal import Decimal, localcontext, ROUND_HALF_UP
 from xml.dom import minidom
@@ -250,15 +251,6 @@ class XlsxValueError(XlsxException):
     pass
 
 
-class _CRTerminatedOutput:
-    def __init__(self, stream):
-        self.stream = stream
-
-    def write(self, row):
-        # csv.writer emits one complete CRLF-terminated record per write.
-        return self.stream.write(row[:-1])
-
-
 class Xlsx2csv:
     """
      Usage:
@@ -375,6 +367,8 @@ class Xlsx2csv:
     def convert(self, outfile, sheetid=1, sheetname=None):
         # type: (Union[str, TextIO], int, Optional[str]) -> None
         """outfile - path to file or filehandle"""
+        if hasattr(outfile, "__fspath__"):
+            outfile = os.fsdecode(outfile)
         if sheetname:
             sheetid = self.getSheetIdByName(sheetname)
             if not sheetid:
@@ -387,10 +381,6 @@ class Xlsx2csv:
                     os.makedirs(outfile)
                 elif os.path.isfile(outfile):
                     raise OutFileAlreadyExistsException("File " + str(outfile) + " already exists!")
-            elif hasattr(outfile, "open"):
-                if outfile.exists():
-                    raise OutFileAlreadyExistsException("File " + str(outfile) + " already exists!")
-                outfile = outfile.open("w+", encoding=self.options['outputencoding'], newline="")
 
             for s in self.workbook.sheets:
                 sheetname = s['name']
@@ -484,18 +474,8 @@ class Xlsx2csv:
                     else:
                         raise XlsxException("error: version of your Python is not supported: " + str(sys.version_info) + "\n")
                     closefile = True
-                elif hasattr(outfile, "open"):
-                    outfile = outfile.open("w+", encoding=self.options['outputencoding'], newline="")
-                    closefile = True
-                output = outfile
-                terminator = self.options['lineterminator']
-                # Before Python 3.11, QUOTE_MINIMAL only quotes LF if it is
-                # part of the terminator. Keep embedded LF inside the field.
-                if sys.version_info < (3, 11) and terminator == '\r' and self.options['quoting'] == csv.QUOTE_MINIMAL:
-                    output = _CRTerminatedOutput(outfile)
-                    terminator = '\r\n'
-                writer = csv.writer(output, quoting=self.options['quoting'], delimiter=self.options['delimiter'],
-                                    lineterminator=terminator)
+                writer = csv.writer(outfile, quoting=self.options['quoting'], delimiter=self.options['delimiter'],
+                                    lineterminator=self.options['lineterminator'])
 
                 relationships_path = os.path.join(os.path.dirname(sheet_path),
                                                   "_rels",
@@ -514,6 +494,7 @@ class Xlsx2csv:
                 sheet.set_no_line_breaks(self.options['no_line_breaks'])
                 sheet.set_ignore_percentage(self.options['ignore_percentage'])
                 sheet.set_escape_strings(self.options['escape_strings'])
+                sheet.set_ignore_invalid_char_data(self.options['ignore_invalid_char_data'])
                 sheet.to_csv(writer)
             finally:
                 sheet_file.close()
@@ -723,14 +704,28 @@ class Styles:
         return format_str
 
 
-def _normalize_line_breaks(value):
-    # Excel encodes CR as _x000D_ and escapes a literal marker's leading
-    # underscore as _x005F_. Decode once, keeping CRLF as one line break.
-    # XML cannot contain NUL. Use it to keep escapes local to one text
-    # run, while still folding a CR and LF in adjacent runs together.
-    if "_x000" not in value:
-        return value.replace("\0", "")
-    return re.sub(r"_x005[Ff](_x000[Dd]_)|_x000[Dd]_(?:\x00*\n)?", lambda m: m.group(1) or "\n", value).replace("\0", "")
+def _decode_excel_text(runs):
+    # Decode each run once: _x005F_x000D_ denotes the literal _x000D_.
+    value = "".join(runs)
+    if "_x" not in value:
+        return value
+
+    def decode(match):
+        # Adjacent escapes can form a UTF-16 surrogate pair.
+        digits = match.group().replace("_x", "").replace("_", "")
+        text = binascii.unhexlify(digits).decode("utf-16-be", "replace")
+        if sys.version_info < (3, 11):  # Older csv writers cannot emit NUL.
+            text = text.replace("\0", "_x0000_")
+        return text
+
+    # Preserve native CR (&#13;), folding encoded CRLF even across runs.
+    lines = [[]]
+    for run in runs:
+        for i, part in enumerate(run.split("\r")):
+            if i:
+                lines.append([])
+            lines[-1].append(re.sub(r"(?:_x[0-9a-fA-F]{4}_)+", decode, part))
+    return "\r".join("".join(line).replace("\r\n", "\n").replace("\r", "\n") for line in lines)
 
 
 def _escape_string(value):
@@ -774,12 +769,11 @@ class SharedStrings:
 
         if name == 'si':
             self.si = True
-            self.value = ""
+            self.runs = []
         elif name == 't' and self.rPh:
             self.t = False
         elif name == 't' and self.si:
-            if self.value:
-                self.value += "\0"
+            self.value = ""
             self.t = True
         elif name == 'rPh':
             self.rPh = True
@@ -792,8 +786,9 @@ class SharedStrings:
 
         if name == 'si':
             self.si = False
-            self.strings.append(_normalize_line_breaks(self.value))
-        elif name == 't':
+            self.strings.append(_decode_excel_text(self.runs))
+        elif name == 't' and self.t:
+            self.runs.append(self.value)
             self.t = False
         elif name == 'rPh':
             self.rPh = False
@@ -842,6 +837,7 @@ class Sheet:
         self.ignore_formats = []
         self.skip_hidden_rows = False
         self.escape_strings = False
+        self.ignore_invalid_char_data = False
         self.no_line_breaks = False
         self.ignore_percentage = False
 
@@ -876,6 +872,9 @@ class Sheet:
 
     def set_escape_strings(self, escape_strings):
         self.escape_strings = escape_strings
+
+    def set_ignore_invalid_char_data(self, ignore_invalid_char_data):
+        self.ignore_invalid_char_data = ignore_invalid_char_data
 
     def set_no_line_breaks(self, no_line_breaks):
         self.no_line_breaks = no_line_breaks
@@ -988,6 +987,8 @@ class Sheet:
             format_type = None
             format_str = "general"
             self.data += data
+            if self.colType == "e":  # Preserve error values regardless of the cell style.
+                return
             if self.colType == "s":  # shared string
                 format_type = "string"
                 # Out-of-range SST index (missing/corrupt sharedStrings) -> empty cell.
@@ -1000,13 +1001,11 @@ class Sheet:
                         self.data = self.sharedStrings[sst_idx]
                     else:
                         self.data = ""
-
             elif self.colType == "b":  # boolean
                 format_type = "boolean"
                 self.data = (int(data) == 1 and "TRUE") or (int(data) == 0 and "FALSE") or data
             elif self.colType == "str" or self.colType == "inlineStr":
                 format_type = "string"
-
             elif self.s_attr:
                 s = int(self.s_attr)
 
@@ -1060,6 +1059,10 @@ class Sheet:
                             if 1 <= serial < 60:
                                 serial += 1
                             date = datetime.datetime(1899, 12, 30) + datetime.timedelta(serial)
+                        # Excel rounds a date-time to the nearest second, it doesn't truncate:
+                        # 12:00:00.6 shows as 12:00:01 and 23:59:59.6 as the next day
+                        if not (self.dateformat and '%f' in self.dateformat):
+                            date = (date + datetime.timedelta(microseconds=500000)).replace(microsecond=0)
                         if self.dateformat:
                             # str(dateformat) - python2.5 bug, see: http://bugs.python.org/issue2782
                             self.data = date.strftime(str(self.dateformat))
@@ -1072,7 +1075,8 @@ class Sheet:
                                 self.date_formats[key] = dateformat
                             self.data = date.strftime(dateformat).strip()
                     elif format_type == 'time':  # time
-                        t = int(round((float(self.data) % 1) * 24 * 60 * 60, 6))  # it should be in seconds
+                        # seconds, rounded to the nearest one as Excel shows them
+                        t = int(math.floor((float(self.data) % 1) * 24 * 60 * 60 + 0.5)) % (24 * 60 * 60)
                         d = datetime.time(int((t // 3600) % 24), int((t // 60) % 60), int(t % 60))
                         self.data = d.strftime(self.timeformat)
                     elif format_type == 'float':
@@ -1126,7 +1130,7 @@ class Sheet:
                             self.data = ("%f" % float(self.data)).rstrip('0').rstrip('.')
 
                 except (ValueError, OverflowError):  # this catch must be removed, it's hiding potential problems
-                    if self.options['ignore_invalid_char_data']:
+                    if self.ignore_invalid_char_data:
                         # If invalid character data or excel formulas are encountered,
                         # we set the data to empty string to avoid conversion errors
                         self.data = ""
@@ -1145,13 +1149,12 @@ class Sheet:
             else:
                 self.colIndex += 1
             self.data = ""
+            self.runs = [] if self.colType in ("inlineStr", "str") else None
             self.in_cell = True
         elif self.in_cell and (name == 'rPh' or (has_namespace and name.endswith(':rPh'))):
             self.in_phonetic = True
         elif self.in_cell and ((name == 'v' or name == 't') or (has_namespace and (name.endswith(':v') or name.endswith(':t')))):
             self.in_cell_value = not self.in_phonetic
-            if self.in_cell_value and self.colType == "inlineStr" and self.data:
-                self.data += "\0"
         elif self.in_sheet and (name == 'row' or (has_namespace and name.endswith(':row'))) and not (self.skip_hidden_rows and 'hidden' in attrs and attrs['hidden'] in ('1', 'true')):
             self.rowIndex += 1
             if 'r' in attrs:
@@ -1188,13 +1191,14 @@ class Sheet:
         if self.in_cell and (name == 'rPh' or (has_namespace and name.endswith(':rPh'))):
             self.in_phonetic = False
         if self.in_cell and ((name == 'v' or name == 't') or (has_namespace and (name.endswith(':v') or name.endswith(':t')))):
+            if self.in_cell_value and self.runs is not None:
+                self.runs.append(self.data)
+                self.data = ""
             self.in_cell_value = False
         elif self.in_cell and (name == 'c' or (has_namespace and name.endswith(':c'))):
             t = 0
             for i in self.colNum: t = t * 26 + ord(i) - 64
-            d = self.data
-            if self.colType in ("str", "inlineStr"):
-                d = _normalize_line_breaks(d)
+            d = _decode_excel_text(self.runs) if self.runs is not None else self.data
             # Shared strings are already escaped when the workbook is loaded.
             if self.escape_strings and self.colType != "s":
                 d = _escape_string(d)
