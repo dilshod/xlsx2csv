@@ -6,7 +6,7 @@ import unittest
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from xlsx2csv import Xlsx2csv
+from xlsx2csv import SharedStrings, Xlsx2csv
 
 
 class EscapeStringsTests(unittest.TestCase):
@@ -28,6 +28,44 @@ class EscapeStringsTests(unittest.TestCase):
             converter.convert(output)
         output.seek(0)
         return list(csv.reader(output))
+
+    def test_excel_escapes(self):
+        source = os.path.join(os.path.dirname(__file__), 'utf8.xlsx')
+        strings = b"""<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<si><t>_x4E2D_first_x000D_second_x000D_&#10;last</t></si>
+<si><r><t>ID_x00</t></r><r><t>0D_end</t></r></si></sst>"""
+        sheet = b"""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetData><row r="1">
+<c r="A1" t="s"><v>0</v></c>
+<c r="B1" t="inlineStr"><is><r><t>_x4E2D_first_x000D_second_x000D_</t></r><r><t>&#10;last</t></r></is></c>
+<c r="C1" t="str"><v>_x4E2D_first_x000D_second_x000D_&#10;last</v></c>
+<c r="D1" t="inlineStr"><is><t>_x005F_x000D__x000a_end</t></is></c>
+<c r="E1" t="s"><v>1</v></c>
+<c r="F1" t="inlineStr"><is><r><t>ID_x00</t></r><r><t>0D_end</t></r></is></c>
+<c r="G1" t="str"><v>_xD83D__xDE03_ _x123Z_ _x0000_</v></c>
+</row></sheetData></worksheet>"""
+        parts = {'xl/sharedStrings.xml': strings, 'xl/worksheets/sheet1.xml': sheet}
+        workbook = io.BytesIO()
+        with zipfile.ZipFile(source) as src, zipfile.ZipFile(workbook, 'w') as dst:
+            for name in src.namelist():
+                dst.writestr(name, parts[name] if name in parts else src.read(name))
+
+        for options, sep in (({}, '\n'), ({'escape_strings': True}, r'\n'), ({'no_line_breaks': True}, ' ')):
+            with self.subTest(options=options):
+                output = io.StringIO(newline='')
+                with Xlsx2csv(workbook, **options) as converter:
+                    converter.convert(output)
+                output.seek(0)
+                nul = '_x0000_' if sys.version_info < (3, 11) else '\0'
+                text = sep.join(['\u4e2dfirst', 'second', 'last'])
+                self.assertEqual(list(csv.reader(output)), [[text, text, text, '_x000D_' + sep + 'end',
+                                                           'ID_x000D_end', 'ID_x000D_end', '\U0001f603 _x123Z_ ' + nul]])
+
+    def test_native_cr_next_to_excel_escapes(self):
+        strings = SharedStrings()
+        strings.parse(io.BytesIO(b'<sst><si><t>A&#13;B_x0041__x000D_C</t></si></sst>'))
+        strings.escape_strings()
+        self.assertEqual(strings.strings, [r'A\rBA\nC'])
 
     def test_escape_worksheet_strings(self):
         expected = [[r'\tfirst\nlast\r', r'one\n\ntwo\t', '42']]

@@ -26,6 +26,7 @@ __author__ = "Dilshod Temirkhodjaev <tdilshod@gmail.com>"
 __license__ = "MIT"
 __version__ = "0.8.8"
 
+import binascii
 import csv, datetime, math, zipfile, sys, os, re, signal, io
 import xml.parsers.expat
 from decimal import Decimal, localcontext, ROUND_HALF_UP
@@ -703,6 +704,30 @@ class Styles:
         return format_str
 
 
+def _decode_excel_text(runs):
+    # Decode each run once: _x005F_x000D_ denotes the literal _x000D_.
+    value = "".join(runs)
+    if "_x" not in value:
+        return value
+
+    def decode(match):
+        # Adjacent escapes can form a UTF-16 surrogate pair.
+        digits = match.group().replace("_x", "").replace("_", "")
+        text = binascii.unhexlify(digits).decode("utf-16-be", "replace")
+        if sys.version_info < (3, 11):  # Older csv writers cannot emit NUL.
+            text = text.replace("\0", "_x0000_")
+        return text
+
+    # Preserve native CR (&#13;), folding encoded CRLF even across runs.
+    lines = [[]]
+    for run in runs:
+        for i, part in enumerate(run.split("\r")):
+            if i:
+                lines.append([])
+            lines[-1].append(re.sub(r"(?:_x[0-9a-fA-F]{4}_)+", decode, part))
+    return "\r".join("".join(line).replace("\r\n", "\n").replace("\r", "\n") for line in lines)
+
+
 def _escape_string(value):
     return value.replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
 
@@ -744,10 +769,11 @@ class SharedStrings:
 
         if name == 'si':
             self.si = True
-            self.value = ""
+            self.runs = []
         elif name == 't' and self.rPh:
             self.t = False
         elif name == 't' and self.si:
+            self.value = ""
             self.t = True
         elif name == 'rPh':
             self.rPh = True
@@ -760,14 +786,12 @@ class SharedStrings:
 
         if name == 'si':
             self.si = False
-            self.strings.append(self.value)
-        elif name == 't':
+            self.strings.append(_decode_excel_text(self.runs))
+        elif name == 't' and self.t:
+            self.runs.append(self.value)
             self.t = False
         elif name == 'rPh':
             self.rPh = False
-
-
-XMLPARSER_WINDOWS_NEWLINE_STR = "_x000D_\n"
 
 
 class Sheet:
@@ -977,20 +1001,11 @@ class Sheet:
                         self.data = self.sharedStrings[sst_idx]
                     else:
                         self.data = ""
-
-                # Handle cell string data that has \r\n by changing the value that expat uses for the \r to an empty string.
-                # This happens a lot with older versions of excel, and the character conversion is happening inside expat.
-                if self.data.find(XMLPARSER_WINDOWS_NEWLINE_STR) > -1:
-                    self.data = self.data.replace(XMLPARSER_WINDOWS_NEWLINE_STR, "\n")
             elif self.colType == "b":  # boolean
                 format_type = "boolean"
                 self.data = (int(data) == 1 and "TRUE") or (int(data) == 0 and "FALSE") or data
             elif self.colType == "str" or self.colType == "inlineStr":
                 format_type = "string"
-
-                # Again, check for the \r\n change and clear the apply hack
-                if data.find(XMLPARSER_WINDOWS_NEWLINE_STR) > -1:
-                    self.data = self.data.replace(XMLPARSER_WINDOWS_NEWLINE_STR, "\n")
             elif self.s_attr:
                 s = int(self.s_attr)
 
@@ -1134,6 +1149,7 @@ class Sheet:
             else:
                 self.colIndex += 1
             self.data = ""
+            self.runs = [] if self.colType in ("inlineStr", "str") else None
             self.in_cell = True
         elif self.in_cell and (name == 'rPh' or (has_namespace and name.endswith(':rPh'))):
             self.in_phonetic = True
@@ -1175,11 +1191,14 @@ class Sheet:
         if self.in_cell and (name == 'rPh' or (has_namespace and name.endswith(':rPh'))):
             self.in_phonetic = False
         if self.in_cell and ((name == 'v' or name == 't') or (has_namespace and (name.endswith(':v') or name.endswith(':t')))):
+            if self.in_cell_value and self.runs is not None:
+                self.runs.append(self.data)
+                self.data = ""
             self.in_cell_value = False
         elif self.in_cell and (name == 'c' or (has_namespace and name.endswith(':c'))):
             t = 0
             for i in self.colNum: t = t * 26 + ord(i) - 64
-            d = self.data
+            d = _decode_excel_text(self.runs) if self.runs is not None else self.data
             # Shared strings are already escaped when the workbook is loaded.
             if self.escape_strings and self.colType != "s":
                 d = _escape_string(d)
