@@ -136,3 +136,44 @@ def test_dir_sheetname():
     print("OK: dir_sheetname")
 
 test_dir_sheetname()
+
+def test_iso_date_cell():
+    # t="d" cells hold ISO 8601 text; a date style must format it
+    import shutil, tempfile, zipfile
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    pkg = "http://schemas.openxmlformats.org/package/2006"
+    ct = "application/vnd.openxmlformats-officedocument.spreadsheetml."
+    files = {
+        "[Content_Types].xml": '<Types xmlns="%s/content-types">'
+            '<Override PartName="/xl/workbook.xml" ContentType="%ssheet.main+xml"/>'
+            '<Override PartName="/xl/styles.xml" ContentType="%sstyles+xml"/>'
+            '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="%sworksheet+xml"/>'
+            '</Types>' % (pkg, ct, ct, ct),
+        "xl/workbook.xml": '<workbook xmlns="%s" xmlns:r="%s"><sheets>'
+            '<sheet name="s" sheetId="1" r:id="rId1"/></sheets></workbook>' % (main, rel),
+        "xl/styles.xml": '<styleSheet xmlns="%s"><cellXfs count="2"><xf numFmtId="0"/>'
+            '<xf numFmtId="14"/></cellXfs></styleSheet>' % main,
+        "xl/worksheets/sheet1.xml": '<worksheet xmlns="%s"><sheetData><row r="1">'
+            '<c r="A1" t="d" s="1"><v>2024-01-05T00:00:00</v></c>'
+            '<c r="B1" t="d" s="1"><v>1900-01-15</v></c>'
+            '<c r="C1" t="d" s="1"><v>2024-01-05T10:00:00+05:30</v></c>'
+            '<c r="D1" t="d" s="0"><v>2024-01-05</v></c>'
+            '</row></sheetData></worksheet>' % main,
+    }
+    tmp = tempfile.mkdtemp()
+    try:
+        path = os.path.join(tmp, "iso.xlsx")
+        with zipfile.ZipFile(path, "w") as archive:
+            for name, content in files.items():
+                archive.writestr(name, content)
+        out = subprocess.check_output(
+            [sys.executable, "./xlsx2csv.py", "--dateformat=%Y-%m-%d", path])
+    finally:
+        shutil.rmtree(tmp)
+    if out.decode("utf-8").strip() != "2024-01-05,1900-01-15,2024-01-05,2024-01-05":
+        print("FAILED: iso_date_cell %r" % out)
+        sys.exit(1)
+    print("OK: iso_date_cell")
+
+test_iso_date_cell()

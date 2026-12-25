@@ -958,6 +958,23 @@ class Sheet:
         else:
             self.parser.ParseFile(self.filehandle)
 
+    def _iso_to_serial(self, value):
+        """Return the serial number for an ISO 8601 date, or the value unchanged."""
+        cleaned = re.sub(r"(?:Z|[+-]\d{2}:?\d{2})$", "", value.strip())
+        for pattern in ("%Y-%m-%dT%H:%M:%S.%f", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
+            try:
+                date = datetime.datetime.strptime(cleaned, pattern)
+            except ValueError:
+                continue
+            epoch = datetime.datetime(1904, 1, 1) if self.workbook.date1904 else datetime.datetime(1899, 12, 30)
+            delta = date - epoch
+            serial = delta.days + delta.seconds / 86400.0 + delta.microseconds / 86400e6
+            # Excel counts a 29 February 1900 that did not exist
+            if not self.workbook.date1904 and 1 <= serial < 61:
+                serial -= 1
+            return repr(serial)
+        return value
+
     def handleCharData(self, data):
         if self.in_cell_value:
             format_type = None
@@ -1015,6 +1032,17 @@ class Sheet:
 
                 if format_str in FORMATS:
                     format_type = FORMATS[format_str]
+                    if self.colType == "d":
+                        if format_type in ("date", "time"):
+                            self.data = self._iso_to_serial(self.data)
+                        elif format_str == "general":
+                            format_type = None
+                elif self.colType == "d" and re.match(".*[hsmdyY]", strip_format_literals(format_str)) and not re.match(
+                        r"[^\[\n]*\[[^dmhys\n]*[dmhys][^\]\n]*\]", format_str):
+                    serial_str = self._iso_to_serial(self.data)
+                    if re.match(r"^\d+(\.\d+)?$", serial_str):
+                        self.data = serial_str
+                        format_type = "time" if float(serial_str) < 1 else "date"
                 elif re.match(r"^\d+(\.\d+)?$", self.data) and re.match(".*[hsmdyY]", strip_format_literals(format_str)) and not re.match(
                         r"[^\[\n]*\[[^dmhys\n]*[dmhys][^\]\n]*\]", format_str):
                     # it must be date format
