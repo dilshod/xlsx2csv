@@ -176,6 +176,19 @@ def strip_format_literals(format_str):
     return re.sub(r'"[^"]*"|[_*].', '', format_str)
 
 
+# Locale tag of a number format code. It holds a hexadecimal id or a language
+# name: [$-409], [$-en-US], [$-en-US,101], [$-x-sysdate].
+LOCALE_TAG = re.compile(r"\[\$-[^\]]*\]")
+
+
+def is_date_format(format_str):
+    """Tell if a number format code has date or time codes. The letters in a
+    locale tag are not codes, so the tag is emptied first."""
+    format_str = LOCALE_TAG.sub("[]", format_str)
+    return re.match(".*[hsmdyY]", strip_format_literals(format_str)) and not re.match(
+        r"[^\[\n]*\[[^dmhys\n]*[dmhys][^\]\n]*\]", format_str)
+
+
 def am_pm_text(format_code, hour):
     """Return the AM/PM or A/P text Excel shows for the hour, in the case the
     format code uses for that half of the day, or None if there is none."""
@@ -199,8 +212,7 @@ def date_strftime_format(format_str, format_code, hour):
     if ampm is not None:
         hh = "%I"
     # ignore ";@", don't know what does it mean right now
-    # ignore "[$-409], [$-f409], [$-16001]" and similar format codes
-    dateformat = re.sub(r"\[\$\-[A-z0-9]*\]", "", format_str, count=1) \
+    dateformat = LOCALE_TAG.sub("", format_str) \
         .replace("am/pm", "%p").replace("a/p", "%p") \
         .replace(";@", "").replace("yyyy", "%Y").replace("yy", "%y") \
         .replace("hh", hh).replace("h", "%I").replace("%H%H", "%H") \
@@ -1015,8 +1027,7 @@ class Sheet:
 
                 if format_str in FORMATS:
                     format_type = FORMATS[format_str]
-                elif re.match(r"^\d+(\.\d+)?$", self.data) and re.match(".*[hsmdyY]", strip_format_literals(format_str)) and not re.match(
-                        r"[^\[\n]*\[[^dmhys\n]*[dmhys][^\]\n]*\]", format_str):
+                elif re.match(r"^\d+(\.\d+)?$", self.data) and is_date_format(format_str):
                     # it must be date format
                     if float(self.data) < 1:
                         format_type = "time"

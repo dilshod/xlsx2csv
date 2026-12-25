@@ -25,6 +25,33 @@ class StylesTests(unittest.TestCase):
         sheet.to_csv(csv.writer(output, lineterminator='\n'))
         self.assertEqual(output.getvalue(), '1,#GETTING_DATA,#NV,25.00%\n')
 
+    def test_locale_names_in_date_formats(self):
+        # 45000.75 is 2023-03-15 18:00
+        cases = [
+            ('[$-409]mmmm d, yyyy;@', '"March 15, 2023"'),
+            ('[$-en-US]mmmm d, yyyy;@', '"March 15, 2023"'),
+            ('[$-en-US]m/d/yy h:mm AM/PM;@', '03/15/23 06:00 PM'),
+            ('[$-en-GB]dd/mm/yyyy', '15/03/2023'),
+            ('[$-fr-FR]dd/mm/yyyy', '15/03/2023'),
+            ('[$-en-US,101]dd-mm-yyyy', '15-03-2023'),
+            ('[$-x-sysdate]dddd, mmmm dd, yyyy', '"Wednesday, March 15, 2023"'),
+            ('[$-x-systime]h:mm:ss AM/PM', '06:00:00 PM'),
+            ('[$-en-US]#,##0.00', '45000.75'),
+            ('[$$-en-US]#,##0.00', '45000.75'),
+        ]
+        for code, expected in cases:
+            styles = Styles()
+            styles.parse(io.BytesIO(('<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                                     '<numFmts count="1"><numFmt numFmtId="164" formatCode="%s"/></numFmts>'
+                                     '<cellXfs count="1"><xf numFmtId="164"/></cellXfs>'
+                                     '</styleSheet>' % code).encode('utf-8')))
+            xml = b'<worksheet><sheetData><row r="1"><c r="A1" s="0"><v>45000.75</v></c></row></sheetData></worksheet>'
+            output = io.StringIO()
+            sheet = Sheet(Workbook(), SharedStrings(), styles, io.BytesIO(xml))
+            sheet.to_csv(csv.writer(output, lineterminator='\n'))
+            with self.subTest(code=code):
+                self.assertEqual(output.getvalue(), expected + '\n')
+
     def test_unformattable_value_raises_or_is_ignored(self):
         styles = Styles()
         styles.parse(io.BytesIO(b'''<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
