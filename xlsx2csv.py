@@ -1139,12 +1139,13 @@ class Sheet:
             self.in_phonetic = True
         elif self.in_cell and ((name == 'v' or name == 't') or (has_namespace and (name.endswith(':v') or name.endswith(':t')))):
             self.in_cell_value = not self.in_phonetic
-        elif self.in_sheet and (name == 'row' or (has_namespace and name.endswith(':row'))) and not (self.skip_hidden_rows and 'hidden' in attrs and attrs['hidden'] in ('1', 'true')):
-            self.rowIndex += 1
-            if 'r' in attrs:
-                self.rowNum = attrs['r']
-            else:
-                self.rowNum = str(self.rowIndex)
+        elif self.in_sheet and (name == 'row' or (has_namespace and name.endswith(':row'))):
+            self.rowIndex = int(attrs.get('r', self.rowIndex + 1))
+            if self.skip_hidden_rows and attrs.get('hidden') in ('1', 'true'):
+                # Don't write an empty line for the skipped row.
+                self.lastRowNum += 1
+                return
+            self.rowNum = str(self.rowIndex)
             self.in_row = True
             self.colIndex = 0
             self.colNum = ""
@@ -1152,9 +1153,6 @@ class Sheet:
             self.spans = None
             if 'spans' in attrs:
                 self.spans = [int(i) for i in attrs['spans'].split(" ")[-1].split(":")]
-        elif self.in_sheet and (name == 'row' or (has_namespace and name.endswith(':row'))):
-            # skipped hidden row: it is not a gap, so don't write an empty line for it
-            self.lastRowNum += 1
 
         elif name == 'sheetData' or (has_namespace and name.endswith(':sheetData')):
             self.in_sheet = True
