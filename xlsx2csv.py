@@ -1159,8 +1159,8 @@ class Sheet:
         elif name == 'sheetData' or (has_namespace and name.endswith(':sheetData')):
             self.in_sheet = True
             self.rowIndex = 0
-        elif name == 'dimension':
-            rng = attrs.get("ref").split(":")
+        elif name == 'dimension' or (has_namespace and name.endswith(':dimension')):
+            rng = attrs.get("ref", "").split(":")
             if len(rng) > 1:
                 start = re.match(r"^([A-Z]+)(\d+)$", rng[0])
                 end = re.match(r"^([A-Z]+)(\d+)$", rng[1])

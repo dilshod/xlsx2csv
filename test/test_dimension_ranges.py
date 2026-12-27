@@ -12,6 +12,7 @@ sys.path.insert(0, ROOT)
 from xlsx2csv import Xlsx2csv
 
 SOURCE = os.path.join(ROOT, 'test', 'empty_row.xlsx')
+SHEET_NS = b'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
 
 
 def patched_copy(path, old, new):
@@ -45,6 +46,16 @@ class DimensionRangeTests(unittest.TestCase):
             result = convert(path, *args)
             self.assertEqual(result.returncode, 0, result.stderr)
             return result.stdout.replace(b'\r', b'')
+
+    def test_prefixed_dimension_pads_first_row(self):
+        out = self.check(rb'<dimension ref="[^"]*" />', b'<x:dimension xmlns:x="%s" ref="A1:O3" />' % SHEET_NS)
+        self.assertEqual(out.splitlines()[0], self.expected().splitlines()[0] + b',,')
+
+    def test_dimension_without_ref_is_ignored(self):
+        expected = self.expected().replace(b'\r', b'')
+        for tag in (b'<dimension />', b'<x:dimension xmlns:x="%s" />' % SHEET_NS):
+            with self.subTest(tag=tag):
+                self.assertEqual(self.check(rb'<dimension ref="[^"]*" />', tag), expected)
 
     def test_reversed_dimension_does_not_hang(self):
         out = self.check(rb'<dimension ref="[^"]*" />', b'<dimension ref="B1:A1" />')
