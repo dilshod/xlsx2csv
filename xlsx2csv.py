@@ -1032,6 +1032,9 @@ class Sheet:
             elif not self.colType and len(self.data) and self.data[0] >= '0' and self.data[0] <= '9':
                 # default assumption for a cell without t attribute is that it is a number
                 format_type = "float"
+            elif not self.colType and self.floatformat and re.match(r"-\d", self.data):
+                # --floatformat is for negative numbers too; without it their digits are kept as stored
+                format_type = "float"
 
             if format_type and not format_type in self.ignore_formats and self.data not in EXCEL_ERROR_VALUES:
                 try:
