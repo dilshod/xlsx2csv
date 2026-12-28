@@ -770,20 +770,6 @@ class SharedStrings:
 XMLPARSER_WINDOWS_NEWLINE_STR = "_x000D_\n"
 
 
-def _is_spreadsheet_tag(name, tag, attrs, root_attrs=None):
-    prefix, sep, local = name.rpartition(':')
-    if local != tag:
-        return False
-    key = 'xmlns:' + prefix if sep else 'xmlns'
-    uri = attrs.get(key)
-    if uri is None and root_attrs is not None:
-        uri = root_attrs.get(key)
-    # Older worksheets can omit namespaces, but a prefix must be bound.
-    return (not sep and not uri) or uri in (
-        'http://schemas.openxmlformats.org/spreadsheetml/2006/main',
-        'http://purl.oclc.org/ooxml/spreadsheetml/main')
-
-
 class Sheet:
     def __init__(self, workbook, sharedString, styles, filehandle):
         self.py3 = sys.version_info[0] == 3
@@ -793,8 +779,6 @@ class Sheet:
         self.styles = None
         self.relationships = None
         self.columns_count = -1
-        self._xml_depth = 0
-        self._worksheet_attrs = None
 
         self.in_sheet = False
         self.in_row = False
@@ -1139,8 +1123,6 @@ class Sheet:
                         raise XlsxValueError("Error: potential invalid date format.")
 
     def handleStartElement(self, name, attrs):
-        if self._xml_depth is not None:
-            self._xml_depth += 1
         has_namespace = name.find(":") > 0
         if self.in_row and (name == 'c' or (has_namespace and name.endswith(':c'))):
             self.colType = attrs.get("t")
@@ -1177,13 +1159,7 @@ class Sheet:
         elif name == 'sheetData' or (has_namespace and name.endswith(':sheetData')):
             self.in_sheet = True
             self.rowIndex = 0
-            if self._xml_depth == 2 and _is_spreadsheet_tag(name, 'sheetData', attrs, self._worksheet_attrs):
-                # dimension precedes sheetData, so stop tracking depth before the rows and cells.
-                self._xml_depth = None
-        elif self._xml_depth == 1:
-            self._worksheet_attrs = attrs if _is_spreadsheet_tag(name, 'worksheet', attrs) else None
-        elif (self._xml_depth == 2 and self._worksheet_attrs is not None and
-              _is_spreadsheet_tag(name, 'dimension', attrs, self._worksheet_attrs)):
+        elif name == 'dimension' or (has_namespace and name.endswith(':dimension')):
             rng = attrs.get("ref", "").split(":")
             if len(rng) > 1:
                 start = re.match(r"^([A-Z]+)(\d+)$", rng[0])
@@ -1195,8 +1171,6 @@ class Sheet:
                         self.columns_count = count
 
     def handleEndElement(self, name):
-        if self._xml_depth is not None:
-            self._xml_depth -= 1
         has_namespace = name.find(":") > 0
         if self.in_cell and (name == 'rPh' or (has_namespace and name.endswith(':rPh'))):
             self.in_phonetic = False
