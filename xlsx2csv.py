@@ -1038,6 +1038,30 @@ class Sheet:
             # the hidden row is not written, only a visible cell that copies this value needs it
             self.mergeCells[self.cellId]['error'] = sys.exc_info()[1]
 
+    def _iso_to_serial(self, value):
+        """Return the serial number for an ISO 8601 date or time, or the value unchanged."""
+        cleaned = re.sub(r"(?:Z|[+-]\d{2}:?\d{2})$", "", value.strip())
+        cleaned = re.sub(r"(\.\d{6})\d+", r"\1", cleaned)
+        for pattern in ("%H:%M:%S.%f", "%H:%M:%S", "%H:%M"):
+            try:
+                t = datetime.datetime.strptime(cleaned, pattern)
+            except ValueError:
+                continue
+            return repr((t.hour * 3600 + t.minute * 60 + t.second) / 86400.0 + t.microsecond / 86400e6)
+        for pattern in ("%Y-%m-%dT%H:%M:%S.%f", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M", "%Y-%m-%d"):
+            try:
+                date = datetime.datetime.strptime(cleaned, pattern)
+            except ValueError:
+                continue
+            epoch = datetime.datetime(1904, 1, 1) if self.workbook.date1904 else datetime.datetime(1899, 12, 30)
+            delta = date - epoch
+            serial = delta.days + delta.seconds / 86400.0 + delta.microseconds / 86400e6
+            # Excel counts a 29 February 1900 that did not exist
+            if not self.workbook.date1904 and 1 <= serial < 61:
+                serial -= 1
+            return repr(serial)
+        return value
+
     def handleCharData(self, data):
         if self.in_cell_value:
             format_type = None
@@ -1095,6 +1119,16 @@ class Sheet:
 
                 if format_str in FORMATS:
                     format_type = FORMATS[format_str]
+                    if self.colType == "d":
+                        if format_type in ("date", "time"):
+                            self.data = self._iso_to_serial(self.data)
+                        elif format_str == "general":
+                            format_type = None
+                elif self.colType == "d" and is_date_format(format_str):
+                    serial_str = self._iso_to_serial(self.data)
+                    if re.match(r"^\d+(\.\d+)?$", serial_str):
+                        self.data = serial_str
+                        format_type = "time" if float(serial_str) < 1 else "date"
                 elif re.match(r"^\d+(\.\d+)?([eE][+-]?\d+)?$", self.data) and is_date_format(format_str):
                     # it must be date format
                     if float(self.data) < 1:
