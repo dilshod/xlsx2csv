@@ -197,7 +197,7 @@ def unescape_format(format_code):
 
 # Locale tag of a number format code. It holds a hexadecimal id or a language
 # name: [$-409], [$-en-US], [$-en-US,101], [$-x-sysdate].
-LOCALE_TAG = re.compile(r"\[\$-[^\]]*\]")
+LOCALE_TAG = re.compile(r"\[\$-[^\[\]]*\]")
 
 
 def is_date_format(format_str):
