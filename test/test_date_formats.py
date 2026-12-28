@@ -40,5 +40,35 @@ class SingleHourFormatTests(unittest.TestCase):
         self.assertEqual(output.getvalue(), '09/01/19 13:00\n')
 
 
+class ElapsedTimeFormatTests(unittest.TestCase):
+    def render(self, code, value):
+        styles = Styles()
+        styles.parse(io.BytesIO(
+            ('<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+             '<numFmts count="1"><numFmt numFmtId="164" formatCode="%s"/></numFmts>'
+             '<cellXfs count="1"><xf numFmtId="164"/></cellXfs>'
+             '</styleSheet>' % code).encode('utf-8')))
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1" s="0"><v>%s</v></c>'
+               '</row></sheetData></worksheet>' % value).encode('utf-8')
+        output = io.StringIO()
+        Sheet(Workbook(), SharedStrings(), styles, io.BytesIO(xml)).to_csv(
+            csv.writer(output, lineterminator='\n'))
+        return output.getvalue()
+
+    def test_elapsed_minutes_and_seconds_keep_whole_days(self):
+        # 1.5 days is 36 hours: 2160 minutes, 129600 seconds. Excel's
+        # [mm] and [ss] are elapsed totals, like [h], not time of day.
+        cases = [
+            ('[mm]:ss', '2160:00\n'),
+            ('[m]:ss', '2160:00\n'),
+            ('[ss]', '129600\n'),
+            ('[hh]:mm:ss', '36:00\n'),
+        ]
+        for code, expected in cases:
+            with self.subTest(code=code):
+                self.assertEqual(self.render(code, '1.5'), expected)
+
+
 if __name__ == '__main__':
     unittest.main()
