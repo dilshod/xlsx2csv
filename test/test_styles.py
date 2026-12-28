@@ -20,10 +20,11 @@ class StylesTests(unittest.TestCase):
 <c r="C1" s="0"><v>-0.00000049</v></c>
 <c r="D1" s="1"><v>10.0000</v></c>
 <c r="E1" s="0"><v>0</v></c>
+<c r="F1" s="0"><v>0.28999999999999998</v></c>
 </row></sheetData></worksheet>'''
         for ignore, expected in [
-            (True, '0.123456789012345,0.0000001,-0.00000049,10,0'),
-            (False, '12%,0.00%,-0%,1000.00%,0%'),
+            (True, '0.123456789012345,0.0000001,-0.00000049,10,0,0.29'),
+            (False, '12%,0.00%,-0%,1000.00%,0%,29%'),
         ]:
             sheet = Sheet(Workbook(), SharedStrings(), styles, io.BytesIO(xml))
             sheet.set_ignore_percentage(ignore)
