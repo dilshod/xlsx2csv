@@ -906,25 +906,25 @@ class Sheet:
         # we must read file first to get hyperlinks, but we don't wont to parse whole file
         if not self.filedata:
             self.filedata = self.filehandle.read()
-        data = str(self.filedata)  # python3: convert byte buffer to string
+        data = self.filedata
 
         # find worksheet tag, we need namespaces from it
-        start = data.find("<worksheet")
+        start = data.find(b"<worksheet")
         if start < 0:
             return
-        end = data.find(">", start)
+        end = data.find(b">", start)
         worksheet = data[start: end + 1]
 
         # find hyperlinks part
-        start = data.find("<hyperlinks>")
+        start = data.find(b"<hyperlinks>")
         if start < 0:
             # hyperlinks not found
             return
-        end = data.find("</hyperlinks>")
+        end = data.find(b"</hyperlinks>")
         data = data[start: end + 13]
 
         # parse hyperlinks
-        doc = minidom.parseString(worksheet + data + "</worksheet>").firstChild
+        doc = minidom.parseString(worksheet + data + b"</worksheet>").firstChild
         if doc.namespaceURI:
             hiperlinkNodes = doc.getElementsByTagNameNS(doc.namespaceURI, "hyperlink")
         else:
@@ -943,8 +943,9 @@ class Sheet:
             if not rel:
                 continue
             target = rel.get('target')
-            if 'location' in attrs.keys():
-                target += '#' + str(attrs['location'].value)
+            if target and 'location' in attrs.keys():
+                # a single quote would end the href
+                target += '#' + str(attrs['location'].value).replace("'", '%27')
             for cell in self._range(ref):
                 self.hyperlinks[cell] = target
 
