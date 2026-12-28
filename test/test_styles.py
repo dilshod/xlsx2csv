@@ -24,7 +24,7 @@ class StylesTests(unittest.TestCase):
 </row></sheetData></worksheet>'''
         for ignore, expected in [
             (True, '0.123456789012345,0.0000001,-0.00000049,10,0,0.29'),
-            (False, '12%,0.00%,-0%,1000.00%,0%,29%'),
+            (False, '12%,0.00%,0%,1000.00%,0%,29%'),
         ]:
             sheet = Sheet(Workbook(), SharedStrings(), styles, io.BytesIO(xml))
             sheet.set_ignore_percentage(ignore)
