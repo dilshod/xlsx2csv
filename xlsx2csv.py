@@ -200,6 +200,11 @@ def unescape_format(format_code):
 LOCALE_TAG = re.compile(r"\[\$-[^\[\]]*\]")
 
 
+# Elapsed time: [h], [mm] and [ss] are totals over the whole duration,
+# not the time of day, so 1.5 days is 36 hours, 2160 minutes, 129600 seconds.
+ELAPSED_TIME_FORMAT = re.compile(r"^\[(h+|m+|s+)\](.*)$")
+
+
 def is_date_format(format_str):
     """Tell if a number format code has date or time codes. The letters in a
     locale tag are not codes, so the tag is emptied first."""
@@ -1095,6 +1100,11 @@ class Sheet:
 
                 if format_str in FORMATS:
                     format_type = FORMATS[format_str]
+                elif ELAPSED_TIME_FORMAT.match(format_str) and re.match(
+                        r"^\d+(\.\d+)?([eE][+-]?\d+)?$", self.data):
+                    # [hh]:mm:ss, [mm]:ss and [ss] are durations, however
+                    # many whole days they hold
+                    format_type = "time"
                 elif re.match(r"^\d+(\.\d+)?([eE][+-]?\d+)?$", self.data) and is_date_format(format_str):
                     # it must be date format
                     if float(self.data) < 1:
@@ -1146,10 +1156,14 @@ class Sheet:
                             self.data = date.strftime(dateformat).strip()
                     elif format_type == 'time':  # time
                         # [h] is elapsed hours: a duration of 1.5 days is 36:00,
-                        # so keep the whole days instead of taking the time of day
-                        elapsed = format_str.startswith('[h')
+                        # so keep the whole days instead of taking the time of day.
+                        # [mm] and [ss] are the same total in minutes and seconds.
+                        elapsed_match = ELAPSED_TIME_FORMAT.match(format_str)
+                        elapsed = elapsed_match is not None
                         value = float(self.data)
-                        if '%f' in self.timeformat.replace('%%', ''):
+                        if '%f' in self.timeformat.replace('%%', '') or (
+                                elapsed and elapsed_match.group(1)[0] in 'ms'
+                                and re.search(r'\.0+', format_str)):
                             # keep fractional seconds when the time format asks for them,
                             # to the millisecond as Excel does: the digits after that are noise
                             delta = datetime.timedelta(milliseconds=math.floor(value * 24 * 60 * 60 * 1000 + 0.5))
@@ -1162,10 +1176,24 @@ class Sheet:
                         if not elapsed:
                             t %= 24 * 60 * 60
                         d = datetime.time(int((t // 3600) % 24), int((t // 60) % 60), int(t % 60), micros)
-                        timeformat = self.timeformat
-                        if elapsed:
-                            timeformat = re.sub(r'%(%|H)', lambda m: '%%' if m.group(1) == '%' else '%02d' % (t // 3600), timeformat)
-                        self.data = d.strftime(timeformat)
+                        if elapsed and elapsed_match.group(1)[0] in 'ms':
+                            # The default %H:%M template has no place for a
+                            # total of minutes or seconds, so render the
+                            # format code itself: [mm]:ss is 2160:00 for
+                            # 1.5 days and [ss] is 129600.
+                            unit, rest = elapsed_match.group(1), elapsed_match.group(2)
+                            if unit[0] == 'm':
+                                total = t // 60
+                                rest = re.sub(r's+', lambda m: '%0*d' % (len(m.group()), t % 60), rest)
+                            else:
+                                total = t
+                            rest = re.sub(r'\.(0+)', lambda m: '.' + ('%06d' % micros)[:len(m.group(1))], rest)
+                            self.data = '%0*d%s' % (len(unit), total, rest)
+                        else:
+                            timeformat = self.timeformat
+                            if elapsed:
+                                timeformat = re.sub(r'%(%|H)', lambda m: '%%' if m.group(1) == '%' else '%02d' % (t // 3600), timeformat)
+                            self.data = d.strftime(timeformat)
                     elif format_type == 'float':
                         data = float(self.data)
                         if not self.floatformat and data.is_integer():
