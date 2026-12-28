@@ -25,6 +25,11 @@ class MergeCellsTests(unittest.TestCase):
               '<row r="2"><c r="A2"/><c r="B2"><v>2</v></c></row>'
               '<row r="3"><c r="A3"/><c r="B3"><v>3</v></c></row>')
 
+    def test_merged_cells_without_placeholder_elements(self):
+        rows = ('<row r="1"><c r="A1"><v>7</v></c><c r="C1"><v>1</v></c></row>'
+                '<row r="2"><c r="C2"><v>2</v></c></row>')
+        self.assertEqual(convert(rows, 'A1:B2'), '7,7,1\n7,7,2\n')
+
     def test_range_starting_in_a_hidden_row_keeps_its_value(self):
         self.assertEqual(convert(self.HIDDEN, 'A1:A3'), '7,2\n7,3\n')
 

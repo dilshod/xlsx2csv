@@ -867,6 +867,7 @@ class Sheet:
 
         self.hyperlinks = {}
         self.mergeCells = {}
+        self.mergedRows = {}
         self.ignore_formats = []
         self.skip_hidden_rows = False
         self.escape_strings = False
@@ -958,9 +959,13 @@ class Sheet:
                 rangeStr = attrs['ref'].value
                 rng = rangeStr.split(":")
                 if len(rng) > 1:
-                    for cell in self._range(rangeStr):
-                        self.mergeCells[cell] = {}
-                        self.mergeCells[cell]['copyFrom'] = rng[0]
+                    for i, cell in enumerate(self._range(rangeStr)):
+                        if i == 0:
+                            source = self.mergeCells[cell] = {}
+                        else:
+                            column = cell.rstrip('0123456789')
+                            row = cell[len(column):]
+                            self.mergedRows.setdefault(row, {})[column_number(column) - 1] = source
 
     def set_scifloat(self, scifloat):
         self.scifloat = scifloat
@@ -1242,7 +1247,7 @@ class Sheet:
                 self.colIndex += 1
             self.data = ""
             # of a hidden row only the top-left cells of merged ranges are read
-            self.in_cell = not self.in_hidden_row or (self.cellId in self.mergeCells and self.mergeCells[self.cellId].get('copyFrom') == self.cellId)
+            self.in_cell = not self.in_hidden_row or self.cellId in self.mergeCells
         elif self.in_cell and (name == 'rPh' or (has_namespace and name.endswith(':rPh'))):
             self.in_phonetic = True
         elif self.in_cell and ((name == 'v' or name == 't') or (has_namespace and (name.endswith(':v') or name.endswith(':t')))):
@@ -1303,18 +1308,11 @@ class Sheet:
                 hyperlink = self.hyperlinks.get(self.cellId)
                 if hyperlink:
                     d = "<a href='" + hyperlink + "'>" + d + "</a>"
-            if self.colNum + self.rowNum in self.mergeCells.keys():
-                if 'copyFrom' in self.mergeCells[self.colNum + self.rowNum].keys() and \
-                                self.mergeCells[self.colNum + self.rowNum]['copyFrom'] == self.colNum + self.rowNum:
-                    self.mergeCells[self.colNum + self.rowNum]['value'] = d
-                else:
-                    topLeft = self.mergeCells[self.mergeCells[self.colNum + self.rowNum]['copyFrom']]
-                    if 'error' in topLeft:
-                        raise topLeft['error']
-                    d = topLeft.get('value', "")
-
             if self.no_line_breaks:
               d = d.replace("\r", " ").replace("\n", " ").replace("\t", " ")
+
+            if self.cellId in self.mergeCells:
+                self.mergeCells[self.cellId]['value'] = d
 
             # a worksheet has no cells beyond column XFD; don't pad rows to such a width
             if t - 1 + self.colIndex < MAX_COLUMNS:
@@ -1322,6 +1320,13 @@ class Sheet:
             self.in_cell = False
 
         if self.in_row and (name == 'row' or (has_namespace and name.endswith(':row'))):
+            # Merged cells may have no <c> element at all in the worksheet.
+            if not self.in_hidden_row and self.rowNum in self.mergedRows:
+                for col, source in self.mergedRows[self.rowNum].items():
+                    if 'error' in source:
+                        raise source['error']
+                    if 'value' in source or col in self.columns:
+                        self.columns[col] = source.get('value', "")
             if len(self.columns.keys()) > 0 and not self.in_hidden_row:
                 if min(self.columns.keys()) < 0: # Weird
                     d = []
