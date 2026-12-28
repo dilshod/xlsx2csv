@@ -1125,10 +1125,18 @@ class Sheet:
                                 self.date_formats[key] = dateformat
                             self.data = date.strftime(dateformat).strip()
                     elif format_type == 'time':  # time
+                        # [h] is elapsed hours: a duration of 1.5 days is 36:00,
+                        # so keep the whole days instead of taking the time of day
+                        elapsed = format_str.startswith('[h')
                         # seconds, rounded to the nearest one as Excel shows them
-                        t = int(math.floor((float(self.data) % 1) * 24 * 60 * 60 + 0.5)) % (24 * 60 * 60)
+                        t = int(math.floor(float(self.data) * 24 * 60 * 60 + 0.5))
+                        if not elapsed:
+                            t %= 24 * 60 * 60
                         d = datetime.time(int((t // 3600) % 24), int((t // 60) % 60), int(t % 60))
-                        self.data = d.strftime(self.timeformat)
+                        timeformat = self.timeformat
+                        if elapsed:
+                            timeformat = re.sub(r'%(%|H)', lambda m: '%%' if m.group(1) == '%' else '%02d' % (t // 3600), timeformat)
+                        self.data = d.strftime(timeformat)
                     elif format_type == 'float':
                         data = float(self.data)
                         if not self.floatformat and data.is_integer():
