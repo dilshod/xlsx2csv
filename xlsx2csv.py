@@ -1075,7 +1075,7 @@ class Sheet:
 
                 if format_str in FORMATS:
                     format_type = FORMATS[format_str]
-                elif re.match(r"^\d+(\.\d+)?$", self.data) and is_date_format(format_str):
+                elif re.match(r"^\d+(\.\d+)?([eE][+-]?\d+)?$", self.data) and is_date_format(format_str):
                     # it must be date format
                     if float(self.data) < 1:
                         format_type = "time"
