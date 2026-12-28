@@ -334,7 +334,8 @@ class Xlsx2csv:
         xlsxinputfile = None
         if xlsxfile == "-" and self.py3:
             xlsxfile = "STDIN"
-            if sys.stdin.buffer.seekable():
+            # on Windows seekable() is also True for a pipe
+            if os.name != "nt" and sys.stdin.buffer.seekable():
                 xlsxinputfile = sys.stdin.buffer
             else:
                 xlsxinputfile = io.BytesIO(sys.stdin.buffer.read())
