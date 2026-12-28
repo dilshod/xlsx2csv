@@ -28,7 +28,7 @@ __version__ = "0.8.8"
 
 import csv, datetime, math, zipfile, sys, os, re, signal, io
 import xml.parsers.expat
-from decimal import Decimal, localcontext, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, localcontext, ROUND_HALF_UP
 from xml.dom import minidom
 
 try:
@@ -1060,9 +1060,18 @@ class Sheet:
                                 self.date_formats[key] = dateformat
                             self.data = date.strftime(dateformat).strip()
                     elif format_type == 'time':  # time
-                        # seconds, rounded to the nearest one as Excel shows them
-                        t = int(math.floor((float(self.data) % 1) * 24 * 60 * 60 + 0.5)) % (24 * 60 * 60)
-                        d = datetime.time(int((t // 3600) % 24), int((t // 60) % 60), int(t % 60))
+                        fraction = float(self.data) % 1
+                        if '%f' in self.timeformat.replace('%%', ''):
+                            # Keep fractional seconds when requested. timedelta also
+                            # handles fractions that round up to midnight.
+                            delta = datetime.timedelta(days=fraction)
+                            t = delta.seconds
+                            micros = delta.microseconds
+                        else:
+                            # Excel displays whole seconds rounded to the nearest second.
+                            t = int(math.floor(fraction * 24 * 60 * 60 + 0.5)) % 86400
+                            micros = 0
+                        d = datetime.time(t // 3600, (t // 60) % 60, t % 60, micros)
                         self.data = d.strftime(self.timeformat)
                     elif format_type == 'float':
                         data = float(self.data)
@@ -1111,10 +1120,16 @@ class Sheet:
                                 data = (Decimal(self.data) * 100).quantize(Decimal(quant))
                                 self.data = str(data) + "%"
                         else:
-                            # When ignoring percentage formatting, output the raw decimal value
-                            self.data = ("%f" % float(self.data)).rstrip('0').rstrip('.')
+                            # %f rounds to six places and can turn small nonzero rates into zero.
+                            # Keep the decimal digits from the workbook, including for exponents.
+                            value = Decimal(self.data)
+                            # Only expand exponents in the range of an Excel number.
+                            if value.is_finite() and -324 <= value.adjusted() <= 308:
+                                self.data = format(value, 'f')
+                                if '.' in self.data:
+                                    self.data = self.data.rstrip('0').rstrip('.')
 
-                except (ValueError, OverflowError):  # this catch must be removed, it's hiding potential problems
+                except (ValueError, OverflowError, InvalidOperation):  # this catch must be removed, it's hiding potential problems
                     if self.ignore_invalid_char_data:
                         # If invalid character data or excel formulas are encountered,
                         # we set the data to empty string to avoid conversion errors
