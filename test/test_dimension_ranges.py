@@ -51,6 +51,27 @@ class DimensionRangeTests(unittest.TestCase):
         out = self.check(rb'<dimension ref="[^"]*" />', b'<x:dimension xmlns:x="%s" ref="A1:O3" />' % SHEET_NS)
         self.assertEqual(out.splitlines()[0], self.expected().splitlines()[0] + b',,')
 
+    def test_ignores_foreign_unbound_and_nested_dimensions(self):
+        expected = self.expected().replace(b'\r', b'')
+        for tag in (b'<alt:dimension ref="A1:O3" />',
+                    b'<dimension xmlns="urn:other" ref="A1:O3" />',
+                    b'<unbound:dimension ref="A1:O3" />',
+                    b'<alt:info><dimension ref="A1:O3" /></alt:info>',
+                    b'<alt:info><alt:sheetData><alt:sheetData/></alt:sheetData>'
+                    b'<x:dimension xmlns:x="%s" ref="A1:O3" /></alt:info>' % SHEET_NS):
+            with self.subTest(tag=tag):
+                out = self.check(rb'(<worksheet\b[^>]*)(><dimension [^>]*/>)',
+                                 rb'\1 xmlns:alt="urn:example:worksheet-annotation"\2' + tag)
+                self.assertEqual(out, expected)
+
+    def test_dimension_uses_root_binding_after_local_override(self):
+        out = self.check(rb'(<worksheet\b[^>]*)><dimension [^>]*/>',
+                         rb'\1 xmlns:ss="http://purl.oclc.org/ooxml/spreadsheetml/main">'
+                         b'<ss:dimension xmlns:ss="urn:other" ref="A1:N3" />'
+                         b'<ss:dimension ref="A1:O3" />'
+                         b'<ss:dimension xmlns:ss="urn:other" ref="A1:P3" />')
+        self.assertEqual(out.splitlines()[0], self.expected().splitlines()[0] + b',,')
+
     def test_dimension_without_ref_is_ignored(self):
         expected = self.expected().replace(b'\r', b'')
         for tag in (b'<dimension />', b'<x:dimension xmlns:x="%s" />' % SHEET_NS):
