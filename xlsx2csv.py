@@ -1150,8 +1150,9 @@ class Sheet:
                         elapsed = format_str.startswith('[h')
                         value = float(self.data)
                         if '%f' in self.timeformat.replace('%%', ''):
-                            # keep fractional seconds when the time format asks for them
-                            delta = datetime.timedelta(days=value)
+                            # keep fractional seconds when the time format asks for them,
+                            # to the millisecond as Excel does: the digits after that are noise
+                            delta = datetime.timedelta(milliseconds=math.floor(value * 24 * 60 * 60 * 1000 + 0.5))
                             t = delta.days * 24 * 60 * 60 + delta.seconds
                             micros = delta.microseconds
                         else:
