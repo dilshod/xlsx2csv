@@ -50,6 +50,32 @@ class StylesTests(unittest.TestCase):
         styles.parse(io.BytesIO(xml))
         self.assertEqual(styles.cellXfs, [1, 0])
 
+    def test_halves_are_rounded_up(self):
+        cases = [
+            ('0.00', '0.125', '0.13'),
+            ('0.00', '-0.125', '-0.13'),
+            ('0.00', '1.005', '1.01'),
+            ('0.00', '2.6749999999999998', '2.68'),  # how Excel saves 2.675
+            ('0.00', '1.0049', '1.00'),
+            ('0.0', '1.25', '1.3'),
+            ('0.0', '-0.04', '0.0'),
+            ('0%', '2.6749999999999998', '268%'),
+            ('0%', '-0.004', '0%'),
+            ('0.00%', '0.12345', '12.35%'),
+        ]
+        for code, value, expected in cases:
+            with self.subTest(code=code, value=value):
+                styles = Styles()
+                styles.parse(io.BytesIO(('''<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode="%s"/></numFmts>
+<cellXfs count="1"><xf numFmtId="164"/></cellXfs>
+</styleSheet>''' % code).encode('utf-8')))
+                xml = '<worksheet><sheetData><row r="1"><c r="A1" s="0"><v>%s</v></c></row></sheetData></worksheet>' % value
+                output = io.StringIO()
+                sheet = Sheet(Workbook(), SharedStrings(), styles, io.BytesIO(xml.encode('utf-8')))
+                sheet.to_csv(csv.writer(output, lineterminator='\n'))
+                self.assertEqual(output.getvalue(), expected + '\n')
+
 
 if __name__ == '__main__':
     unittest.main()
