@@ -28,7 +28,7 @@ __version__ = "0.8.8"
 
 import csv, datetime, math, zipfile, sys, os, posixpath, re, signal, io
 import xml.parsers.expat
-from decimal import Decimal, localcontext, ROUND_HALF_UP
+from decimal import Decimal, InvalidOperation, localcontext, ROUND_HALF_UP
 from xml.dom import minidom
 
 try:
@@ -1148,11 +1148,19 @@ class Sheet:
                         # [h] is elapsed hours: a duration of 1.5 days is 36:00,
                         # so keep the whole days instead of taking the time of day
                         elapsed = format_str.startswith('[h')
-                        # seconds, rounded to the nearest one as Excel shows them
-                        t = int(math.floor(float(self.data) * 24 * 60 * 60 + 0.5))
+                        value = float(self.data)
+                        if '%f' in self.timeformat.replace('%%', ''):
+                            # keep fractional seconds when the time format asks for them
+                            delta = datetime.timedelta(days=value)
+                            t = delta.days * 24 * 60 * 60 + delta.seconds
+                            micros = delta.microseconds
+                        else:
+                            # seconds, rounded to the nearest one as Excel shows them
+                            t = int(math.floor(value * 24 * 60 * 60 + 0.5))
+                            micros = 0
                         if not elapsed:
                             t %= 24 * 60 * 60
-                        d = datetime.time(int((t // 3600) % 24), int((t // 60) % 60), int(t % 60))
+                        d = datetime.time(int((t // 3600) % 24), int((t // 60) % 60), int(t % 60), micros)
                         timeformat = self.timeformat
                         if elapsed:
                             timeformat = re.sub(r'%(%|H)', lambda m: '%%' if m.group(1) == '%' else '%02d' % (t // 3600), timeformat)
@@ -1201,10 +1209,18 @@ class Sheet:
                             data = Decimal(repr(float(self.data))) * 100
                             self.data = round_half_up(data, digits) + "%"
                         else:
-                            # When ignoring percentage formatting, output the raw decimal value
-                            self.data = ("%f" % float(self.data)).rstrip('0').rstrip('.')
+                            # %f rounds to six places and can turn small nonzero rates into zero.
+                            # Use the shortest round-trip form for values like 0.28999999999999998.
+                            value = Decimal(repr(float(self.data)))
+                            # Keep the original value if conversion to float underflows.
+                            if value.is_zero():
+                                value = Decimal(self.data)
+                            if value.is_finite() and -324 <= value.adjusted() <= 308:
+                                self.data = format(value, 'f')
+                                if '.' in self.data:
+                                    self.data = self.data.rstrip('0').rstrip('.')
 
-                except (ValueError, OverflowError):  # this catch must be removed, it's hiding potential problems
+                except (ValueError, OverflowError, InvalidOperation):  # this catch must be removed, it's hiding potential problems
                     if self.ignore_invalid_char_data:
                         # If invalid character data or excel formulas are encountered,
                         # we set the data to empty string to avoid conversion errors
