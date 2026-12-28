@@ -1,3 +1,4 @@
+import io
 import os
 import sys
 import tempfile
@@ -10,6 +11,21 @@ from xlsx2csv import SheetNotFoundException, Xlsx2csv, XlsxValueError
 
 
 class InvalidSheetOutputTests(unittest.TestCase):
+    def test_sheet_order_with_another_relationship_prefix(self):
+        source = Path(__file__).parent / 'sheets_order.xlsx'
+        book = io.BytesIO()
+        with zipfile.ZipFile(source) as src, zipfile.ZipFile(book, 'w') as dst:
+            for name in src.namelist():
+                data = src.read(name)
+                if name == 'xl/workbook.xml':
+                    data = data.replace(b'xmlns:r=', b'xmlns:rel=').replace(b'r:id=', b'rel:id=')
+                dst.writestr(name, data)
+
+        out = io.StringIO()
+        with Xlsx2csv(book) as converter:
+            converter.convert(out, sheetid=0)
+        self.assertEqual(out.getvalue(), source.with_suffix('.csv').read_text(encoding='utf-8'))
+
     def test_single_sheet_path_matches_string(self):
         source = Path(__file__).parent / 'sheets_order.xlsx'
         with tempfile.TemporaryDirectory() as directory:

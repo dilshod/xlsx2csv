@@ -572,9 +572,11 @@ class Workbook:
             state = None
             if 'state' in attrs:
                 state = attrs["state"].value
-            relation_id = None
-            if 'r:id' in attrs:
-                relation_id = attrs['r:id'].value
+            # The prefix of the relationship ID can vary between workbooks.
+            relation_id = (sheetNode.getAttributeNS(
+                'http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') or
+                sheetNode.getAttributeNS('http://purl.oclc.org/ooxml/officeDocument/relationships', 'id') or
+                None)
             self.sheets.append(
                 {
                     'name': name,
