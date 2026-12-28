@@ -170,10 +170,42 @@ def column_name(number):
     return name
 
 
+def round_half_up(number, digits):
+    """Format a decimal number with the given count of decimal places. Excel
+    rounds .5 away from zero and doesn't show a minus sign for zero."""
+    with localcontext() as ctx:
+        ctx.prec = 400  # enough for any float
+        rounded = number.quantize(Decimal(10) ** -digits, ROUND_HALF_UP)
+        return "{0:f}".format(rounded or abs(rounded))
+
+
 def strip_format_literals(format_str):
     """Remove literal text from a number format code: quoted text such as
     0 "pcs" and _x / *x padding. What is left holds only format characters."""
     return re.sub(r'"[^"]*"|[_*].', '', format_str)
+
+
+def unescape_format(format_code):
+    """Remove the backslashes from a number format code. An escaped letter,
+    such as \\d, is literal text, so it is quoted instead."""
+    def unescape(match):
+        if match.group(1):
+            return '"%s"' % match.group(1)
+        return match.group().replace('\\', '')
+    return re.sub(r'"[^"]*"|\\([^\W\d_])|\\', unescape, format_code)
+
+
+# Locale tag of a number format code. It holds a hexadecimal id or a language
+# name: [$-409], [$-en-US], [$-en-US,101], [$-x-sysdate].
+LOCALE_TAG = re.compile(r"\[\$-[^\[\]]*\]")
+
+
+def is_date_format(format_str):
+    """Tell if a number format code has date or time codes. The letters in a
+    locale tag are not codes, so the tag is emptied first."""
+    format_str = LOCALE_TAG.sub("[]", format_str)
+    return re.match(".*[hsmdyY]", strip_format_literals(format_str)) and not re.match(
+        r"[^\[\n]*\[[^dmhys\n]*[dmhys][^\]\n]*\]", format_str)
 
 
 def am_pm_text(format_code, hour):
@@ -190,20 +222,28 @@ def am_pm_text(format_code, hour):
     return pm
 
 
-def date_strftime_format(format_str, format_code, hour):
+def date_strftime_format(format_str, format_code, hour, month_initial=""):
     """Return the strftime format for an Excel date format code, for a time
-    at the given hour (the AM/PM text depends on it)."""
-    # hh is a 24-hour hour unless the format has am/pm or a/p
+    at the given hour (the AM/PM text depends on it) in a month whose name
+    starts with month_initial (the mmmmm code depends on it)."""
+    # h and hh are 24-hour hours unless the format has am/pm or a/p
     ampm = am_pm_text(format_code, hour)
+    # keep literal text out of the replacements below
+    literals = re.findall(r'"([^"]*)"', format_code)
+    format_str = re.sub(r'"[^"]*"', "\0", format_str)
     hh = "%H"
     if ampm is not None:
         hh = "%I"
     # ignore ";@", don't know what does it mean right now
-    # ignore "[$-409], [$-f409], [$-16001]" and similar format codes
-    dateformat = re.sub(r"\[\$\-[A-z0-9]*\]", "", format_str, count=1) \
+    # mmmmm is the first letter of the month name; strftime has no code
+    # for it, so put the letter itself in. It is upper case and every
+    # replacement below matches lower case codes, so it survives them.
+    # It must go before mmmm, which would otherwise eat four of the five.
+    dateformat = LOCALE_TAG.sub("", format_str) \
         .replace("am/pm", "%p").replace("a/p", "%p") \
+        .replace("mmmmm", month_initial) \
         .replace(";@", "").replace("yyyy", "%Y").replace("yy", "%y") \
-        .replace("hh", hh).replace("h", "%I").replace("%H%H", "%H") \
+        .replace("hh", hh).replace("h", hh).replace("%H%H", "%H") \
         .replace("ss", "%S").replace("dddd", "%A").replace("ddd", "%a").replace("dd", "d").replace("d", "%d") \
         .replace("mmmm", "%B").replace("mmm", "%b")
     # m or mm right after an hour or right before seconds is minutes
@@ -213,6 +253,8 @@ def date_strftime_format(format_str, format_code, hour):
     if ampm is not None:
         # Excel keeps the case the format uses: am/pm gives pm, A/P gives P
         dateformat = dateformat.replace("%p", ampm)
+    for literal in literals:
+        dateformat = dateformat.replace("\0", literal.replace("%", "%%"), 1)
     return str(dateformat)
 
 
@@ -310,7 +352,8 @@ class Xlsx2csv:
         xlsxinputfile = None
         if xlsxfile == "-" and self.py3:
             xlsxfile = "STDIN"
-            if sys.stdin.buffer.seekable():
+            # on Windows seekable() is also True for a pipe
+            if os.name != "nt" and sys.stdin.buffer.seekable():
                 xlsxinputfile = sys.stdin.buffer
             else:
                 xlsxinputfile = io.BytesIO(sys.stdin.buffer.read())
@@ -525,45 +568,44 @@ class Workbook:
         self.date1904 = False
 
     def parse(self, filehandle):
-        workbookDoc = minidom.parseString(filehandle.read())
-        if workbookDoc.firstChild.namespaceURI:
-            fileVersion = workbookDoc.firstChild.getElementsByTagNameNS(workbookDoc.firstChild.namespaceURI,
-                                                                        "fileVersion")
+        workbook = minidom.parseString(filehandle.read()).documentElement
+        if workbook.namespaceURI:
+            fileVersion = workbook.getElementsByTagNameNS(workbook.namespaceURI, "fileVersion")
         else:
-            fileVersion = workbookDoc.firstChild.getElementsByTagName("fileVersion")
+            fileVersion = workbook.getElementsByTagName("fileVersion")
         if len(fileVersion) == 0:
             self.appName = DEFAULT_APP_PATH
         else:
             try:
-                if workbookDoc.firstChild.namespaceURI:
+                if workbook.namespaceURI:
                     self.appName = \
-                        workbookDoc.firstChild.getElementsByTagNameNS(
-                            workbookDoc.firstChild.namespaceURI, "fileVersion")[0]._attrs['appName'].value
+                        workbook.getElementsByTagNameNS(
+                            workbook.namespaceURI, "fileVersion")[0]._attrs['appName'].value
                 else:
-                    self.appName = workbookDoc.firstChild.getElementsByTagName("fileVersion")[0]._attrs['appName'].value
+                    self.appName = workbook.getElementsByTagName("fileVersion")[0]._attrs['appName'].value
             except KeyError:
                 # no app name
                 self.appName = DEFAULT_APP_PATH
         try:
-            if workbookDoc.firstChild.namespaceURI:
+            if workbook.namespaceURI:
                 self.date1904 = \
-                    workbookDoc.firstChild.getElementsByTagNameNS(
-                        workbookDoc.firstChild.namespaceURI, "workbookPr")[0]._attrs['date1904'].value.lower().strip() \
+                    workbook.getElementsByTagNameNS(
+                        workbook.namespaceURI, "workbookPr")[0]._attrs['date1904'].value.lower().strip() \
                     in ("1", "true")
             else:
                 self.date1904 = \
-                    workbookDoc.firstChild.getElementsByTagName("workbookPr")[0] \
+                    workbook.getElementsByTagName("workbookPr")[0] \
                         ._attrs['date1904'].value.lower().strip() \
                     in ("1", "true")
         except:
             pass
 
-        if workbookDoc.firstChild.namespaceURI:
-            sheets = workbookDoc.firstChild.getElementsByTagNameNS(workbookDoc.firstChild.namespaceURI, "sheets")[0]
+        if workbook.namespaceURI:
+            sheets = workbook.getElementsByTagNameNS(workbook.namespaceURI, "sheets")[0]
         else:
-            sheets = workbookDoc.firstChild.getElementsByTagName("sheets")[0]
-        if workbookDoc.firstChild.namespaceURI:
-            sheetNodes = sheets.getElementsByTagNameNS(workbookDoc.firstChild.namespaceURI, "sheet")
+            sheets = workbook.getElementsByTagName("sheets")[0]
+        if workbook.namespaceURI:
+            sheetNodes = sheets.getElementsByTagNameNS(workbook.namespaceURI, "sheet")
         else:
             sheetNodes = sheets.getElementsByTagName("sheet")
         for i, sheetNode in enumerate(sheetNodes):
@@ -572,9 +614,11 @@ class Workbook:
             state = None
             if 'state' in attrs:
                 state = attrs["state"].value
-            relation_id = None
-            if 'r:id' in attrs:
-                relation_id = attrs['r:id'].value
+            # The prefix of the relationship ID can vary between workbooks.
+            relation_id = (sheetNode.getAttributeNS(
+                'http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') or
+                sheetNode.getAttributeNS('http://purl.oclc.org/ooxml/officeDocument/relationships', 'id') or
+                None)
             self.sheets.append(
                 {
                     'name': name,
@@ -593,7 +637,7 @@ class ContentTypes:
             self.types[type] = None
 
     def parse(self, filehandle):
-        types = minidom.parseString(filehandle.read()).firstChild
+        types = minidom.parseString(filehandle.read()).documentElement
         if not types:
             return
         if types.namespaceURI:
@@ -661,7 +705,7 @@ class Styles:
         self.cellXfs = []
 
     def parse(self, filehandle):
-        styles = minidom.parseString(filehandle.read()).firstChild
+        styles = minidom.parseString(filehandle.read()).documentElement
         # numFmts
         if styles.namespaceURI:
             numFmtsElement = styles.getElementsByTagNameNS(styles.namespaceURI, "numFmts")
@@ -671,7 +715,7 @@ class Styles:
             for numFmt in numFmtsElement[0].childNodes:
                 if numFmt.nodeType == minidom.Node.ELEMENT_NODE:
                     numFmtId = int(numFmt._attrs['numFmtId'].value)
-                    formatCode = numFmt._attrs['formatCode'].value.replace('\\', '')
+                    formatCode = unescape_format(numFmt._attrs['formatCode'].value)
                     self.numFmts[numFmtId] = formatCode.lower()
                     self.numFmtCodes[numFmtId] = formatCode
 
@@ -782,6 +826,7 @@ class Sheet:
 
         self.in_sheet = False
         self.in_row = False
+        self.in_hidden_row = False
         self.in_cell = False
         self.in_cell_value = False
         self.in_phonetic = False
@@ -915,12 +960,16 @@ class Sheet:
         end = data.find(">", start)
         worksheet = data[start: end + 1]
 
-        # find hyperlinks part
-        start = data.find("<hyperlinks>")
-        if start < 0:
+        # find hyperlinks part; the element may carry a count attribute,
+        # e.g. <hyperlinks count="5">
+        start = data.find("<hyperlinks")
+        if start < 0 or data[start + 11:start + 12] not in (" ", ">", "\t", "\r", "\n", "/"):
             # hyperlinks not found
             return
         end = data.find("</hyperlinks>")
+        if end < 0:
+            # empty <hyperlinks/> element
+            return
         data = data[start: end + 13]
 
         # parse hyperlinks
@@ -951,12 +1000,23 @@ class Sheet:
         self.parser = xml.parsers.expat.ParserCreate()
         self.parser.buffer_text = True
         self.parser.CharacterDataHandler = self.handleCharData
+        if self.mergeCells:
+            self.parser.CharacterDataHandler = self.handleMergeCellsCharData
         self.parser.StartElementHandler = self.handleStartElement
         self.parser.EndElementHandler = self.handleEndElement
         if self.filedata:
             self.parser.Parse(self.filedata)
         else:
             self.parser.ParseFile(self.filehandle)
+
+    def handleMergeCellsCharData(self, data):
+        try:
+            self.handleCharData(data)
+        except Exception:
+            if not self.in_hidden_row:
+                raise
+            # the hidden row is not written, only a visible cell that copies this value needs it
+            self.mergeCells[self.cellId]['error'] = sys.exc_info()[1]
 
     def handleCharData(self, data):
         if self.in_cell_value:
@@ -1015,8 +1075,7 @@ class Sheet:
 
                 if format_str in FORMATS:
                     format_type = FORMATS[format_str]
-                elif re.match(r"^\d+(\.\d+)?$", self.data) and re.match(".*[hsmdyY]", strip_format_literals(format_str)) and not re.match(
-                        r"[^\[\n]*\[[^dmhys\n]*[dmhys][^\]\n]*\]", format_str):
+                elif re.match(r"^\d+(\.\d+)?$", self.data) and is_date_format(format_str):
                     # it must be date format
                     if float(self.data) < 1:
                         format_type = "time"
@@ -1031,6 +1090,9 @@ class Sheet:
                 format_type = "float"
             elif not self.colType and len(self.data) and self.data[0] >= '0' and self.data[0] <= '9':
                 # default assumption for a cell without t attribute is that it is a number
+                format_type = "float"
+            elif not self.colType and self.floatformat and re.match(r"-\d", self.data):
+                # --floatformat is for negative numbers too; without it their digits are kept as stored
                 format_type = "float"
 
             if format_type and not format_type in self.ignore_formats and self.data not in EXCEL_ERROR_VALUES:
@@ -1052,11 +1114,14 @@ class Sheet:
                             # str(dateformat) - python2.5 bug, see: http://bugs.python.org/issue2782
                             self.data = date.strftime(str(self.dateformat))
                         else:
-                            # the strftime format depends only on the cell format and on AM or PM
-                            key = (format_str, format_code, date.hour < 12)
+                            # the strftime format depends only on the cell format, on AM or PM
+                            # and on the month (for the mmmmm first-letter code)
+                            key = (format_str, format_code, date.hour < 12, date.month)
                             dateformat = self.date_formats.get(key)
                             if dateformat is None:
-                                dateformat = date_strftime_format(format_str, format_code, date.hour)
+                                month_initial = date.strftime("%B")[0].upper()
+                                dateformat = date_strftime_format(
+                                    format_str, format_code, date.hour, month_initial)
                                 self.date_formats[key] = dateformat
                             self.data = date.strftime(dateformat).strip()
                     elif format_type == 'time':  # time
@@ -1104,21 +1169,18 @@ class Sheet:
                                     L = len(re.match(r"[0#?]*", frac).group())
                                     if '%' in fmt:
                                         L += 2
-                                self.data = ("%." + str(L) + "f") % data
+                                # repr is the shortest form: 2.675 and not 2.6749999999999998
+                                self.data = round_half_up(Decimal(repr(data)), L)
                         else:
                             # unsupported float formatting
                             self.data = ("%f" % data).rstrip('0').rstrip('.')
                     elif format_type == 'percentage':
                         if not self.ignore_percentage:
-                            # Always round .5 up, not to nearest even as round() does.
-                            with localcontext() as ctx:
-                                ctx.rounding = ROUND_HALF_UP
-                                if format_str == "0.00%":
-                                    quant = "1.00"
-                                else:
-                                    quant = "1"
-                                data = (Decimal(self.data) * 100).quantize(Decimal(quant))
-                                self.data = str(data) + "%"
+                            digits = 0
+                            if format_str == "0.00%":
+                                digits = 2
+                            data = Decimal(repr(float(self.data))) * 100
+                            self.data = round_half_up(data, digits) + "%"
                         else:
                             # %f rounds to six places and can turn small nonzero rates into zero.
                             # Use the shortest round-trip form for values like 0.28999999999999998.
@@ -1151,7 +1213,8 @@ class Sheet:
             else:
                 self.colIndex += 1
             self.data = ""
-            self.in_cell = True
+            # of a hidden row only the top-left cells of merged ranges are read
+            self.in_cell = not self.in_hidden_row or (self.cellId in self.mergeCells and self.mergeCells[self.cellId].get('copyFrom') == self.cellId)
         elif self.in_cell and (name == 'rPh' or (has_namespace and name.endswith(':rPh'))):
             self.in_phonetic = True
         elif self.in_cell and ((name == 'v' or name == 't') or (has_namespace and (name.endswith(':v') or name.endswith(':t')))):
@@ -1163,6 +1226,7 @@ class Sheet:
             else:
                 self.rowNum = str(self.rowIndex)
             self.in_row = True
+            self.in_hidden_row = False
             self.colIndex = 0
             self.colNum = ""
             self.columns = {}
@@ -1172,6 +1236,12 @@ class Sheet:
         elif self.in_sheet and (name == 'row' or (has_namespace and name.endswith(':row'))):
             # skipped hidden row: it is not a gap, so don't write an empty line for it
             self.lastRowNum += 1
+            # but a merged range can start in it, and the visible rows need that value
+            if self.mergeCells and 'r' in attrs:
+                self.rowNum = attrs['r']
+                self.in_row = True
+                self.in_hidden_row = True
+                self.columns = {}
 
         elif name == 'sheetData' or (has_namespace and name.endswith(':sheetData')):
             self.in_sheet = True
@@ -1182,9 +1252,10 @@ class Sheet:
                 start = re.match(r"^([A-Z]+)(\d+)$", rng[0])
                 end = re.match(r"^([A-Z]+)(\d+)$", rng[1])
                 if start and end:
-                    count = column_number(end.group(1)) - column_number(start.group(1)) + 1
+                    # rows are written from column A, also when the range starts further right
+                    count = column_number(end.group(1))
                     # ignore reversed ranges and ranges wider than a worksheet
-                    if 0 < count <= MAX_COLUMNS:
+                    if column_number(start.group(1)) <= count <= MAX_COLUMNS:
                         self.columns_count = count
 
     def handleEndElement(self, name):
@@ -1209,7 +1280,10 @@ class Sheet:
                                 self.mergeCells[self.colNum + self.rowNum]['copyFrom'] == self.colNum + self.rowNum:
                     self.mergeCells[self.colNum + self.rowNum]['value'] = d
                 else:
-                    d = self.mergeCells[self.mergeCells[self.colNum + self.rowNum]['copyFrom']]['value']
+                    topLeft = self.mergeCells[self.mergeCells[self.colNum + self.rowNum]['copyFrom']]
+                    if 'error' in topLeft:
+                        raise topLeft['error']
+                    d = topLeft.get('value', "")
 
             if self.no_line_breaks:
               d = d.replace("\r", " ").replace("\n", " ").replace("\t", " ")
@@ -1220,7 +1294,7 @@ class Sheet:
             self.in_cell = False
 
         if self.in_row and (name == 'row' or (has_namespace and name.endswith(':row'))):
-            if len(self.columns.keys()) > 0:
+            if len(self.columns.keys()) > 0 and not self.in_hidden_row:
                 if min(self.columns.keys()) < 0: # Weird
                     d = []
                     keys = self.columns.keys()
