@@ -1121,9 +1121,11 @@ class Sheet:
                                 self.data = str(data) + "%"
                         else:
                             # %f rounds to six places and can turn small nonzero rates into zero.
-                            # Keep the decimal digits from the workbook, including for exponents.
-                            value = Decimal(self.data)
-                            # Only expand exponents in the range of an Excel number.
+                            # Use the shortest round-trip form for values like 0.28999999999999998.
+                            value = Decimal(repr(float(self.data)))
+                            # Keep the original value if conversion to float underflows.
+                            if value.is_zero():
+                                value = Decimal(self.data)
                             if value.is_finite() and -324 <= value.adjusted() <= 308:
                                 self.data = format(value, 'f')
                                 if '.' in self.data:
