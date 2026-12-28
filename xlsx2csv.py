@@ -1399,6 +1399,10 @@ class Sheet:
 
 def convert_recursive(path, sheetid, outfile, kwargs, continue_on_error=False, sheetname=None):
     # type: (str, int, Union[str, TextIO], Dict[str, Any], bool, Optional[str]) -> None
+    # A new output directory has to be created here, or every workbook is written
+    # to one file of that name. A .csv or .tsv path is taken as a file, as before.
+    if isinstance(outfile, str) and outfile and not os.path.exists(outfile) and os.path.splitext(outfile)[1].lower() not in (".csv", ".tsv"):
+        os.makedirs(outfile)
     for name in os.listdir(path):
         fullpath = os.path.join(path, name)
         if os.path.isdir(fullpath):
