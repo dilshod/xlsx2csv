@@ -58,6 +58,16 @@ class DimensionRangeTests(unittest.TestCase):
         out = self.check(rb'<dimension ref="[^"]*" />', b'<dimension ref="A1:a1" />')
         self.assertEqual(out, self.expected().replace(b'\r', b''))
 
+    def test_rows_are_padded_when_the_dimension_starts_after_column_a(self):
+        def cell(ref):
+            return b'<c r="%s" t="inlineStr"><is><t>%s</t></is></c>' % (ref, ref)
+        out = self.check(rb'(?s)<dimension.*</sheetData>',
+                         b'<dimension ref="B1:D3"/><sheetData>'
+                         b'<row r="1">' + cell(b'B1') + cell(b'C1') + cell(b'D1') + b'</row>'
+                         b'<row r="2">' + cell(b'B2') + b'</row>'
+                         b'<row r="3">' + cell(b'B3') + cell(b'C3') + b'</row></sheetData>')
+        self.assertEqual(out, b',B1,C1,D1\n,B2,,\n,B3,C3,\n')
+
     def test_reversed_merge_cell_does_not_hang(self):
         self.check(rb'</sheetData>', b'</sheetData><mergeCells count="1"><mergeCell ref="B1:A1"/></mergeCells>', '-m')
 

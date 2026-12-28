@@ -1167,9 +1167,10 @@ class Sheet:
                 start = re.match(r"^([A-Z]+)(\d+)$", rng[0])
                 end = re.match(r"^([A-Z]+)(\d+)$", rng[1])
                 if start and end:
-                    count = column_number(end.group(1)) - column_number(start.group(1)) + 1
+                    # rows are written from column A, also when the range starts further right
+                    count = column_number(end.group(1))
                     # ignore reversed ranges and ranges wider than a worksheet
-                    if 0 < count <= MAX_COLUMNS:
+                    if column_number(start.group(1)) <= count <= MAX_COLUMNS:
                         self.columns_count = count
 
     def handleEndElement(self, name):
