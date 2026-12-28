@@ -65,7 +65,7 @@ Also works standalone with only the *xlsx2csv.py* script.
   -i, --ignoreempty     skip empty lines
   -e, --escape          escape \r\n\t characters
   -p SHEETDELIMITER, --sheetdelimiter SHEETDELIMITER
-                        sheet delimiter used to separate sheets, pass '' if
+                        text used to separate sheets, pass '' if
                         you do not need a delimiter, or 'x07' or '\\f' for form
                         feed (default: '--------')
   -q QUOTING, --quoting QUOTING
