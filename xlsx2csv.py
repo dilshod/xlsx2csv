@@ -549,45 +549,44 @@ class Workbook:
         self.date1904 = False
 
     def parse(self, filehandle):
-        workbookDoc = minidom.parseString(filehandle.read())
-        if workbookDoc.firstChild.namespaceURI:
-            fileVersion = workbookDoc.firstChild.getElementsByTagNameNS(workbookDoc.firstChild.namespaceURI,
-                                                                        "fileVersion")
+        workbook = minidom.parseString(filehandle.read()).documentElement
+        if workbook.namespaceURI:
+            fileVersion = workbook.getElementsByTagNameNS(workbook.namespaceURI, "fileVersion")
         else:
-            fileVersion = workbookDoc.firstChild.getElementsByTagName("fileVersion")
+            fileVersion = workbook.getElementsByTagName("fileVersion")
         if len(fileVersion) == 0:
             self.appName = DEFAULT_APP_PATH
         else:
             try:
-                if workbookDoc.firstChild.namespaceURI:
+                if workbook.namespaceURI:
                     self.appName = \
-                        workbookDoc.firstChild.getElementsByTagNameNS(
-                            workbookDoc.firstChild.namespaceURI, "fileVersion")[0]._attrs['appName'].value
+                        workbook.getElementsByTagNameNS(
+                            workbook.namespaceURI, "fileVersion")[0]._attrs['appName'].value
                 else:
-                    self.appName = workbookDoc.firstChild.getElementsByTagName("fileVersion")[0]._attrs['appName'].value
+                    self.appName = workbook.getElementsByTagName("fileVersion")[0]._attrs['appName'].value
             except KeyError:
                 # no app name
                 self.appName = DEFAULT_APP_PATH
         try:
-            if workbookDoc.firstChild.namespaceURI:
+            if workbook.namespaceURI:
                 self.date1904 = \
-                    workbookDoc.firstChild.getElementsByTagNameNS(
-                        workbookDoc.firstChild.namespaceURI, "workbookPr")[0]._attrs['date1904'].value.lower().strip() \
+                    workbook.getElementsByTagNameNS(
+                        workbook.namespaceURI, "workbookPr")[0]._attrs['date1904'].value.lower().strip() \
                     in ("1", "true")
             else:
                 self.date1904 = \
-                    workbookDoc.firstChild.getElementsByTagName("workbookPr")[0] \
+                    workbook.getElementsByTagName("workbookPr")[0] \
                         ._attrs['date1904'].value.lower().strip() \
                     in ("1", "true")
         except:
             pass
 
-        if workbookDoc.firstChild.namespaceURI:
-            sheets = workbookDoc.firstChild.getElementsByTagNameNS(workbookDoc.firstChild.namespaceURI, "sheets")[0]
+        if workbook.namespaceURI:
+            sheets = workbook.getElementsByTagNameNS(workbook.namespaceURI, "sheets")[0]
         else:
-            sheets = workbookDoc.firstChild.getElementsByTagName("sheets")[0]
-        if workbookDoc.firstChild.namespaceURI:
-            sheetNodes = sheets.getElementsByTagNameNS(workbookDoc.firstChild.namespaceURI, "sheet")
+            sheets = workbook.getElementsByTagName("sheets")[0]
+        if workbook.namespaceURI:
+            sheetNodes = sheets.getElementsByTagNameNS(workbook.namespaceURI, "sheet")
         else:
             sheetNodes = sheets.getElementsByTagName("sheet")
         for i, sheetNode in enumerate(sheetNodes):
@@ -619,7 +618,7 @@ class ContentTypes:
             self.types[type] = None
 
     def parse(self, filehandle):
-        types = minidom.parseString(filehandle.read()).firstChild
+        types = minidom.parseString(filehandle.read()).documentElement
         if not types:
             return
         if types.namespaceURI:
@@ -687,7 +686,7 @@ class Styles:
         self.cellXfs = []
 
     def parse(self, filehandle):
-        styles = minidom.parseString(filehandle.read()).firstChild
+        styles = minidom.parseString(filehandle.read()).documentElement
         # numFmts
         if styles.namespaceURI:
             numFmtsElement = styles.getElementsByTagNameNS(styles.namespaceURI, "numFmts")
