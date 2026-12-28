@@ -32,6 +32,7 @@ Also works standalone with only the *xlsx2csv.py* script.
                    [-f DATEFORMAT] [--floatformat FLOATFORMAT]
                    [-i] [-e] [-p SHEETDELIMITER]
                    [--hyperlinks]
+                   [--list-sheets]
                    [-I INCLUDE_SHEET_PATTERN [INCLUDE_SHEET_PATTERN ...]]
                    [-E EXCLUDE_SHEET_PATTERN [EXCLUDE_SHEET_PATTERN ...]] [-m]
                    xlsxfile [outfile]
@@ -46,6 +47,7 @@ Also works standalone with only the *xlsx2csv.py* script.
   -h, --help            show this help message and exit
   -v, --version         show program's version number and exit
   -a, --all             export all sheets
+  --list-sheets         list sheet indices and names without converting cells
   -c OUTPUTENCODING, --outputencoding OUTPUTENCODING
                         encoding of output CSV **Python 3 only** (default: utf-8)
   -s SHEETID, --sheet SHEETID
@@ -83,6 +85,12 @@ Also works standalone with only the *xlsx2csv.py* script.
                         exclude sheets with names matching the given pattern, only
                         affects when -a option is enabled.
   -m, --merge-cells     merge cells
+```
+
+To list sheet indices and names, including hidden sheets:
+
+```sh
+xlsx2csv --list-sheets input.xlsx
 ```
 
 Usage with a folder containing multiple `xlsx` files:
