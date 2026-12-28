@@ -26,7 +26,7 @@ __author__ = "Dilshod Temirkhodjaev <tdilshod@gmail.com>"
 __license__ = "MIT"
 __version__ = "0.8.8"
 
-import csv, datetime, math, zipfile, sys, os, re, signal, io, stat
+import csv, datetime, math, zipfile, sys, os, re, signal, io
 import xml.parsers.expat
 from decimal import Decimal, localcontext, ROUND_HALF_UP
 from xml.dom import minidom
@@ -311,7 +311,7 @@ class Xlsx2csv:
         if xlsxfile == "-" and self.py3:
             xlsxfile = "STDIN"
             # on Windows seekable() is also True for a pipe
-            if stat.S_ISREG(os.fstat(sys.stdin.fileno()).st_mode):
+            if os.name != "nt" and sys.stdin.buffer.seekable():
                 xlsxinputfile = sys.stdin.buffer
             else:
                 xlsxinputfile = io.BytesIO(sys.stdin.buffer.read())
