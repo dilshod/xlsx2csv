@@ -48,6 +48,31 @@ class StylesTests(unittest.TestCase):
         sheet.to_csv(csv.writer(output, lineterminator='\n'))
         self.assertEqual(output.getvalue(), '1,#GETTING_DATA,#NV,25.00%\n')
 
+    def test_leading_zeros_in_integer_formats(self):
+        styles = Styles()
+        styles.parse(io.BytesIO(b'''<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="2"><numFmt numFmtId="164" formatCode="00000"/><numFmt numFmtId="165" formatCode="00\\0"/></numFmts>
+<cellXfs count="2"><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs>
+</styleSheet>'''))
+        xml = b'''<worksheet><sheetData><row r="1">
+<c r="A1" s="0"><v>42.0</v></c><c r="B1" s="0" t="n"><v>-7</v></c>
+<c r="C1" s="0"><v>0</v></c><c r="D1" s="0"><v>123456</v></c>
+<c r="E1"><v>42</v></c><c r="F1" s="1"><v>7</v></c>
+<c r="G1" s="0"><v>1.75</v></c>
+</row></sheetData></worksheet>'''
+        for fmt, ignored, expected in [
+            (None, [], '00042,-00007,00000,123456,42,7,1.75'),
+            (None, ['float'], '42.0,-7,0,123456,42,7,1.75'),
+            ('%.1f', [], '42.0,-7.0,0.0,123456.0,42.0,7.0,1.8'),
+        ]:
+            with self.subTest(fmt=fmt, ignored=ignored):
+                sheet = Sheet(Workbook(), SharedStrings(), styles, io.BytesIO(xml))
+                sheet.set_floatformat(fmt)
+                sheet.set_ignore_formats(ignored)
+                output = io.StringIO()
+                sheet.to_csv(csv.writer(output, lineterminator='\n'))
+                self.assertEqual(output.getvalue(), expected + '\n')
+
     def test_literal_text_in_formats(self):
         # 45000.75 is 2023-03-15 18:00
         cases = [

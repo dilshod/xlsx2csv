@@ -712,6 +712,7 @@ class Styles:
         self.numFmts = {}
         # format codes as written, numFmts holds them in lower case
         self.numFmtCodes = {}
+        self.integerWidths = {}
         self.cellXfs = []
 
     def parse(self, filehandle):
@@ -725,7 +726,11 @@ class Styles:
             for numFmt in numFmtsElement[0].childNodes:
                 if numFmt.nodeType == minidom.Node.ELEMENT_NODE:
                     numFmtId = int(numFmt._attrs['numFmtId'].value)
-                    formatCode = unescape_format(numFmt._attrs['formatCode'].value)
+                    raw_code = numFmt._attrs['formatCode'].value
+                    # Check before unescaping: a literal \0 is not a digit placeholder.
+                    if re.match(r'^00+\Z', raw_code):
+                        self.integerWidths[numFmtId] = len(raw_code)
+                    formatCode = unescape_format(raw_code)
                     self.numFmts[numFmtId] = formatCode.lower()
                     self.numFmtCodes[numFmtId] = formatCode
 
@@ -1042,6 +1047,7 @@ class Sheet:
         if self.in_cell_value:
             format_type = None
             format_str = "general"
+            integer_width = 0
             self.data += data
             if self.colType == "e":  # Preserve error values regardless of the cell style.
                 return
@@ -1081,6 +1087,7 @@ class Sheet:
                 format_code = None
                 if xfs_numfmt in self.styles.numFmts:
                     format_str = self.styles.numFmts[xfs_numfmt]
+                    integer_width = self.styles.integerWidths.get(xfs_numfmt, 0)
                     format_code = self.styles.numFmtCodes.get(xfs_numfmt)
                 elif xfs_numfmt in STANDARD_FORMATS:
                     format_str = STANDARD_FORMATS[xfs_numfmt]
@@ -1117,7 +1124,10 @@ class Sheet:
 
             if format_type and not format_type in self.ignore_formats and self.data not in EXCEL_ERROR_VALUES:
                 try:
-                    if format_type == 'date':  # date/time
+                    if integer_width and not self.floatformat and re.match(r"^-?\d+(?:\.0+)?\Z", self.data):
+                        # Pad whole numbers without rounding long identifiers through float.
+                        self.data = "%.*d" % (integer_width, Decimal(self.data))
+                    elif format_type == 'date':  # date/time
                         if self.workbook.date1904:
                             date = datetime.datetime(1904, 1, 1) + datetime.timedelta(float(self.data))
                         else:
