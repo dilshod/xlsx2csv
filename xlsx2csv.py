@@ -1098,7 +1098,9 @@ class Sheet:
                 elif re.match(r"^\d+(\.\d+)?([eE][+-]?\d+)?$", self.data) and is_date_format(format_str):
                     # it must be date format
                     if float(self.data) < 1:
-                        format_type = "time"
+                        calendar_format = self.workbook.date1904 and re.search(
+                            r"[dy]|m{3,}", strip_format_literals(LOCALE_TAG.sub("", format_str)))
+                        format_type = "date" if calendar_format else "time"
                     else:
                         format_type = "date"
                 elif re.match(r"^-?\d+(.\d+)?$", self.data) or (
