@@ -1168,7 +1168,10 @@ class Sheet:
                         self.data = d.strftime(timeformat)
                     elif format_type == 'float':
                         data = float(self.data)
-                        if not self.floatformat and data.is_integer():
+                        if not self.floatformat and data.is_integer() and re.match(r"^0\.0+$", format_str):
+                            # Whole numbers still need every mandatory decimal place.
+                            self.data = round_half_up(Decimal(repr(data)), len(format_str) - 2)
+                        elif not self.floatformat and data.is_integer():
                             # repr(float(...)) - workaround to correctly round precision for floats
                             # repr gives same result on python 2 and 3, while str is different on python 2
                             self.data = "%i" % Decimal(repr(float(self.data)))

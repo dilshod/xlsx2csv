@@ -147,8 +147,13 @@ class StylesTests(unittest.TestCase):
         styles.parse(io.BytesIO(xml))
         self.assertEqual(styles.cellXfs, [1, 0])
 
-    def test_halves_are_rounded_up(self):
+    def test_number_formats_and_rounding(self):
         cases = [
+            ('0.00', '21.1', '21.10'),
+            ('0.00', '21', '21.00'),
+            ('0.000', '-2.0', '-2.000'),
+            ('0.0', '0', '0.0'),
+            ('General', '21', '21'),
             ('0.00', '0.125', '0.13'),
             ('0.00', '-0.125', '-0.13'),
             ('0.00', '1.005', '1.01'),
