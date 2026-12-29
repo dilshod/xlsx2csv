@@ -40,5 +40,20 @@ class SingleHourFormatTests(unittest.TestCase):
         self.assertEqual(output.getvalue(), '09/01/19 13:00\n')
 
 
+    def test_custom_date_format_keeps_first_day_in_1904_workbook(self):
+        styles = Styles()
+        styles.parse(io.BytesIO(
+            b'<styleSheet><numFmts><numFmt numFmtId="164" formatCode="yyyy/mm/dd"/>'
+            b'</numFmts><cellXfs><xf numFmtId="164"/></cellXfs></styleSheet>'))
+        xml = (b'<worksheet><sheetData><row r="1"><c r="A1" s="0"><v>0</v></c>'
+               b'</row></sheetData></worksheet>')
+        output = io.StringIO()
+        workbook = Workbook()
+        workbook.date1904 = True
+        sheet = Sheet(workbook, SharedStrings(), styles, io.BytesIO(xml))
+        sheet.to_csv(csv.writer(output, lineterminator='\n'))
+        self.assertEqual(output.getvalue(), '1904/01/01\n')
+
+
 if __name__ == '__main__':
     unittest.main()
