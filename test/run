@@ -126,7 +126,6 @@ def test_dir_sheetname():
     # --sheetname must apply to directory input too, including nested folders (#320)
     import shutil, tempfile
     cmd = [sys.executable, "./xlsx2csv.py", "-n", "e"]
-    expected = subprocess.check_output(cmd + ["test/sheets_order.xlsx"])
     tmp = tempfile.mkdtemp()
     try:
         os.mkdir(os.path.join(tmp, "nested"))
@@ -137,6 +136,11 @@ def test_dir_sheetname():
             with open(os.path.join(folder, ".DS_Store"), "wb") as metadata:
                 metadata.write(b"Finder metadata")
         subprocess.check_output(cmd + [tmp])
+        # Compare file outputs byte for byte. On Windows stdout uses CRLF.
+        reference = os.path.join(tmp, "expected.csv")
+        subprocess.check_call(cmd + ["test/sheets_order.xlsx", reference])
+        with open(reference, "rb") as f:
+            expected = f.read()
         for out in (os.path.join(tmp, "a.csv"), os.path.join(tmp, "nested", "b.csv")):
             f = open(out, "rb")
             actual = f.read()
