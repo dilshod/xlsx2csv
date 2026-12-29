@@ -1064,7 +1064,10 @@ class Sheet:
                     self.data = self.data.replace(XMLPARSER_WINDOWS_NEWLINE_STR, "\n")
             elif self.colType == "b":  # boolean
                 format_type = "boolean"
-                self.data = (int(data) == 1 and "TRUE") or (int(data) == 0 and "FALSE") or data
+                if data.lower() in ("true", "false"):
+                    self.data = data.upper()
+                else:
+                    self.data = (int(data) == 1 and "TRUE") or (int(data) == 0 and "FALSE") or data
             elif self.colType == "str" or self.colType == "inlineStr":
                 format_type = "string"
 
