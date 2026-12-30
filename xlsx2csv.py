@@ -923,30 +923,36 @@ class Sheet:
     def set_ignore_percentage(self, ignore_percentage):
         self.ignore_percentage = ignore_percentage
 
+    def _parse_section(self, name):
+        """Parse one element of the worksheet, such as mergeCells, without
+        parsing the cells. Return its document, or None if there is none."""
+        if not self.filedata:
+            self.filedata = self.filehandle.read()
+        data = self.filedata.decode("utf-8", "replace")
+
+        # the worksheet tag declares the namespaces the element needs, and
+        # the prefix both use: <worksheet> or <x:worksheet>
+        worksheet = re.search(r"<((?:[^\s<>/:!?]+:)?)worksheet(?=[\s>])[^>]*>", data)
+        if not worksheet:
+            return None
+        prefix = worksheet.group(1)
+        tag = prefix + name
+        start = re.compile("<" + re.escape(tag) + r"(?=[\s>])").search(data, worksheet.end())
+        if not start:
+            return None
+        end = data.find("</" + tag + ">", start.end())
+        if end < 0:
+            # empty element, such as <hyperlinks/>
+            return None
+        section = data[start.start():end] + "</" + tag + "></" + prefix + "worksheet>"
+        return minidom.parseString((worksheet.group() + section).encode("utf-8")).documentElement
+
     def set_merge_cells(self, mergecells):
         if not mergecells:
             return
-        if not self.filedata:
-            self.filedata = self.filehandle.read()
-        data = str(self.filedata)  # python3: convert byte buffer to string
-
-        # find worksheet tag, we need namespaces from it
-        start = data.find("<worksheet")
-        if start < 0:
+        doc = self._parse_section("mergeCells")
+        if not doc:
             return
-        end = data.find(">", start)
-        worksheet = data[start: end + 1]
-
-        # find hyperlinks part
-        start = data.find("<mergeCells")
-        if start < 0:
-            # hyperlinks not found
-            return
-        end = data.find("</mergeCells>")
-        data = data[start: end + 13]
-
-        # parse hyperlinks
-        doc = minidom.parseString(worksheet + data + "</worksheet>").firstChild
 
         if doc.namespaceURI:
             mergeCells = doc.getElementsByTagNameNS(doc.namespaceURI, "mergeCell")
@@ -968,32 +974,10 @@ class Sheet:
     def set_include_hyperlinks(self, hyperlinks):
         if not hyperlinks or not self.relationships or not self.relationships.relationships:
             return
-        # we must read file first to get hyperlinks, but we don't wont to parse whole file
-        if not self.filedata:
-            self.filedata = self.filehandle.read()
-        data = str(self.filedata)  # python3: convert byte buffer to string
-
-        # find worksheet tag, we need namespaces from it
-        start = data.find("<worksheet")
-        if start < 0:
+        doc = self._parse_section("hyperlinks")
+        if not doc:
             return
-        end = data.find(">", start)
-        worksheet = data[start: end + 1]
 
-        # find hyperlinks part; the element may carry a count attribute,
-        # e.g. <hyperlinks count="5">
-        start = data.find("<hyperlinks")
-        if start < 0 or data[start + 11:start + 12] not in (" ", ">", "\t", "\r", "\n", "/"):
-            # hyperlinks not found
-            return
-        end = data.find("</hyperlinks>")
-        if end < 0:
-            # empty <hyperlinks/> element
-            return
-        data = data[start: end + 13]
-
-        # parse hyperlinks
-        doc = minidom.parseString(worksheet + data + "</worksheet>").firstChild
         if doc.namespaceURI:
             hiperlinkNodes = doc.getElementsByTagNameNS(doc.namespaceURI, "hyperlink")
         else:
