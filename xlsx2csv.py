@@ -185,6 +185,16 @@ def strip_format_literals(format_str):
     return re.sub(r'"[^"]*"|[_*].', '', format_str)
 
 
+def has_exponent(format_str):
+    """Tell if a number format code is scientific notation, such as 0.00E+00."""
+    return re.search(r"e[+-]", strip_format_literals(format_str)) is not None
+
+
+def is_fixed_decimal_format(format_str):
+    """Tell if a number format code is 0.0, 0.00 and so on, but not 0.00E+00."""
+    return format_str[0:3] == '0.0' and not has_exponent(format_str)
+
+
 def unescape_format(format_code):
     """Remove the backslashes from a number format code. An escaped letter,
     such as \\d, is literal text, so it is quoted instead."""
@@ -1102,7 +1112,8 @@ class Sheet:
                     else:
                         format_type = "date"
                 elif re.match(r"^-?\d+(.\d+)?$", self.data) or (
-                            self.scifloat and re.match(r"^-?\d+(.\d+)?([eE]-?\d+)?$", self.data)):
+                            (self.scifloat or is_fixed_decimal_format(format_str)) and
+                            re.match(r"^-?\d+(\.\d+)?([eE][+-]?\d+)?$", self.data)):
                     format_type = "float"
                 if format_type == 'date' and self.dateformat == 'float':
                     format_type = "float"
@@ -1174,7 +1185,13 @@ class Sheet:
                             self.data = "%i" % Decimal(repr(float(self.data)))
                         elif self.floatformat and self.floatformat != '%f':
                             self.data = str(self.floatformat) % data
-                        elif 'E' in self.data or 'e' in self.data:
+                        elif not self.floatformat and abs(data) < 0.0001 and (
+                                format_str in ('general', '@') or has_exponent(format_str)):
+                            # %f cuts the digits of such a small number or turns it into 0;
+                            # keep 15 significant digits, the precision of Excel
+                            self.data = "{0:f}".format(Decimal("%.15g" % data))
+                        elif ('E' in self.data or 'e' in self.data) and (
+                                math.isinf(data) or not is_fixed_decimal_format(format_str)):
                             self.data = ("%f" % data).rstrip('0').rstrip('.')
                         # if cell is general, be aggressive about stripping any trailing 0s, decimal points, etc.
                         elif format_str == 'general':
