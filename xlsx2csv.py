@@ -1113,7 +1113,7 @@ class Sheet:
                         format_type = "date"
                 elif re.match(r"^-?\d+(.\d+)?$", self.data) or (
                             (self.scifloat or is_fixed_decimal_format(format_str)) and
-                            re.match(r"^-?\d+(.\d+)?([eE][+-]?\d+)?$", self.data)):
+                            re.match(r"^-?\d+(\.\d+)?([eE][+-]?\d+)?$", self.data)):
                     format_type = "float"
                 if format_type == 'date' and self.dateformat == 'float':
                     format_type = "float"
@@ -1190,7 +1190,8 @@ class Sheet:
                             # %f cuts the digits of such a small number or turns it into 0;
                             # keep 15 significant digits, the precision of Excel
                             self.data = "{0:f}".format(Decimal("%.15g" % data))
-                        elif ('E' in self.data or 'e' in self.data) and not is_fixed_decimal_format(format_str):
+                        elif ('E' in self.data or 'e' in self.data) and (
+                                math.isinf(data) or not is_fixed_decimal_format(format_str)):
                             self.data = ("%f" % data).rstrip('0').rstrip('.')
                         # if cell is general, be aggressive about stripping any trailing 0s, decimal points, etc.
                         elif format_str == 'general':

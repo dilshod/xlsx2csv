@@ -45,6 +45,11 @@ class ScientificNumbersTest(unittest.TestCase):
         self.assertEqual(self.convert('0.0000', values, floatformat='%.5f'),
                          ['0.00150', '0.00015', '0.00150', '-0.00000'])
 
+    def test_invalid_numbers_do_not_stop_the_conversion(self):
+        # no spreadsheet program writes these, but other tools may
+        self.assertEqual(self.convert('0.0000', ['1E5E5', '1E+400', '1.5E-3']), ['1E5E5', 'inf', '0.0015'])
+        self.assertEqual(self.convert('0.00', ['1E+400', '-1E+400', '1.5E-3']), ['inf', '-inf', '0.00'])
+
     def test_sci_float_reads_a_plus_sign_in_the_exponent(self):
         values = ['3.108207129E9', '3.108207129E+9', '9.810070626E+019', '4.0000000000000002E-4']
         format_code = '(###) ###-####'
