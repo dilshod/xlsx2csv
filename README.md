@@ -32,13 +32,14 @@ Also works standalone with only the *xlsx2csv.py* script.
                    [-f DATEFORMAT] [--floatformat FLOATFORMAT]
                    [-i] [-e] [-p SHEETDELIMITER]
                    [--hyperlinks]
+                   [--list-sheets]
                    [-I INCLUDE_SHEET_PATTERN [INCLUDE_SHEET_PATTERN ...]]
                    [-E EXCLUDE_SHEET_PATTERN [EXCLUDE_SHEET_PATTERN ...]] [-m]
                    xlsxfile [outfile]
 ```
 **positional arguments:**
 ```
-  xlsxfile              xlsx file path, use '-' to read from STDIN
+  xlsxfile              xlsx file path, use '-' to read from STDIN (Python 3 only)
   outfile               output csv file path, or directory if -s 0 is specified
 ```
 **optional arguments:**
@@ -46,6 +47,7 @@ Also works standalone with only the *xlsx2csv.py* script.
   -h, --help            show this help message and exit
   -v, --version         show program's version number and exit
   -a, --all             export all sheets
+  --list-sheets         list sheet indices and names without converting cells
   -c OUTPUTENCODING, --outputencoding OUTPUTENCODING
                         encoding of output CSV **Python 3 only** (default: utf-8)
   -s SHEETID, --sheet SHEETID
@@ -65,11 +67,15 @@ Also works standalone with only the *xlsx2csv.py* script.
   -i, --ignoreempty     skip empty lines
   -e, --escape          escape \r\n\t characters
   -p SHEETDELIMITER, --sheetdelimiter SHEETDELIMITER
-                        sheet delimiter used to separate sheets, pass '' if
+                        text used to separate sheets, pass '' if
                         you do not need a delimiter, or 'x07' or '\\f' for form
                         feed (default: '--------')
   -q QUOTING, --quoting QUOTING
                         field quoting, 'none' 'minimal' 'nonnumeric' or 'all' (default: 'minimal')
+  --quotechar QUOTECHAR
+                        character used to quote CSV fields (default: double quote)
+  --escapechar ESCAPECHAR
+                        character used to escape CSV fields when quoting is none (default: none)
   --hyperlinks, --hyperlinks
                         include hyperlinks
   -I INCLUDE_SHEET_PATTERN [INCLUDE_SHEET_PATTERN ...], --include_sheet_pattern INCLUDE_SHEET_PATTERN [INCLUDE_SHEET_PATTERN ...]
@@ -79,6 +85,12 @@ Also works standalone with only the *xlsx2csv.py* script.
                         exclude sheets with names matching the given pattern, only
                         affects when -a option is enabled.
   -m, --merge-cells     merge cells
+```
+
+To list sheet indices and names, including hidden sheets:
+
+```sh
+xlsx2csv --list-sheets input.xlsx
 ```
 
 Usage with a folder containing multiple `xlsx` files:
@@ -97,6 +109,13 @@ Usage from within Python:
 
   # Simple usage (but may cause ResourceWarning in modern Python)
   Xlsx2csv("myfile.xlsx", outputencoding="utf-8").convert("myfile.csv")
+```
+
+To choose CSV quoting and escaping characters:
+
+```sh
+xlsx2csv --delimiter='|' --quotechar="'" input.xlsx output.csv
+xlsx2csv --quoting=none --escapechar='\' input.xlsx output.csv
 ```
 
 Expat SAX parser is used for XML parsing.
