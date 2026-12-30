@@ -19,7 +19,7 @@ class SheetDelimiterTests(unittest.TestCase):
     def test_literal_delimiters(self):
         root = Path(__file__).resolve().parent
         expected = (root / 'sheets_order.csv').read_text(encoding='utf-8')
-        for delimiter in ('=', '=== next sheet ===', 'xlsx', 'x', '\u5206\u9694'):
+        for delimiter in ('=', '=== next sheet ===', 'xlsx', 'x', 'x0c', '\u5206\u9694'):
             with self.subTest(delimiter=delimiter):
                 self.assertEqual(self.run_converter(delimiter),
                                  expected.replace('--------', delimiter))
@@ -28,10 +28,16 @@ class SheetDelimiterTests(unittest.TestCase):
         root = Path(__file__).resolve().parent
         expected = (root / 'sheets_order.csv').read_text(encoding='utf-8')
         for argument, delimiter in (('--------', '--------'), ('x07', '\x07'),
-                                    ('x33', '!'), ('\\f', '\f')):
+                                    ('x12', '\f'), ('x33', '!'), ('\\f', '\f')):
             with self.subTest(argument=argument):
                 self.assertEqual(self.run_converter(argument),
                                  expected.replace('--------', delimiter))
+
+    def test_help_lists_form_feed_delimiters(self):
+        root = Path(__file__).resolve().parent.parent
+        help_text = subprocess.check_output([sys.executable, str(root / 'xlsx2csv.py'), '--help'])
+        self.assertIn(b"'x12'", help_text)
+        self.assertIn(b"'\\f'", help_text)
 
     def test_empty_delimiter_omits_sheet_headers(self):
         expected = (Path(__file__).parent / 'sheets_order.csv').read_text(encoding='utf-8')

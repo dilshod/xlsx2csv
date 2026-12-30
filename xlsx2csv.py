@@ -1496,8 +1496,8 @@ def main():
     parser.add_argument("--skipemptycolumns", dest="skip_trailing_columns", default=False, action="store_true",
                         help="skip trailing empty columns")
     parser.add_argument("-p", "--sheetdelimiter", dest="sheetdelimiter", default="--------",
-                        help="text used to separate sheets, pass '' if you do not need a delimiter, or 'x07' "
-                             "or '\\f' for form feed (default: '--------')")
+                        help="text used to separate sheets (default: '--------'). Pass '' to omit sheet headers. "
+                             "For a form feed, use '\\f' or 'x12' (decimal 12).")
     parser.add_argument("-q", "--quoting", dest="quoting", default="minimal",
                         help="quoting - field quoting in CSV, 'none' 'minimal' 'nonnumeric' or 'all' (default: minimal)")
     parser.add_argument("--quotechar", dest="quotechar", default='"',
