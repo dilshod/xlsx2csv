@@ -1012,7 +1012,7 @@ class Sheet:
             if not rel:
                 continue
             target = rel.get('target')
-            if target and 'location' in attrs.keys():
+            if target and '#' not in target and 'location' in attrs.keys() and attrs['location'].value:
                 # a single quote would end the href
                 target += '#' + str(attrs['location'].value).replace("'", '%27')
             for cell in self._range(ref):
