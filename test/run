@@ -148,4 +148,28 @@ def test_dir_sheetname():
         shutil.rmtree(tmp)
     print("OK: dir_sheetname")
 
+def test_dir_rerun():
+    # the CSV files written next to the workbooks must not be read as workbooks
+    import shutil, tempfile
+    cmd = [sys.executable, "./xlsx2csv.py"]
+    tmp = tempfile.mkdtemp()
+    try:
+        os.mkdir(os.path.join(tmp, "nested"))
+        shutil.copy("test/sheets_order.xlsx", os.path.join(tmp, "a.xlsx"))
+        shutil.copy("test/sheets_order.xlsx", os.path.join(tmp, "nested", "b.xlsx"))
+        with open(os.path.join(tmp, "nested", "OTHER.CSV"), "wb") as other:
+            other.write(b"x,y\n")
+        # raises CalledProcessError if either run fails
+        subprocess.check_output(cmd + [tmp])
+        subprocess.check_output(cmd + [tmp])
+        names = sorted(os.listdir(tmp)) + sorted(os.listdir(os.path.join(tmp, "nested")))
+        if names != ["a.csv", "a.xlsx", "nested", "OTHER.CSV", "b.csv", "b.xlsx"]:
+            print("FAILED: dir_rerun %s" % names)
+            sys.exit(1)
+    finally:
+        shutil.rmtree(tmp)
+    print("OK: dir_rerun")
+
+test_dir_rerun()
+
 test_dir_sheetname()
