@@ -30,7 +30,7 @@ Also works standalone with only the *xlsx2csv.py* script.
  xlsx2csv.py [-h] [-v] [-a] [-c OUTPUTENCODING] [-s SHEETID]
                    [-n SHEETNAME] [-d DELIMITER] [-l LINETERMINATOR]
                    [-f DATEFORMAT] [--floatformat FLOATFORMAT]
-                   [-i] [-e] [-p SHEETDELIMITER]
+                   [-i] [--empty-value TEXT] [-e] [-p SHEETDELIMITER]
                    [--hyperlinks]
                    [--list-sheets]
                    [-I INCLUDE_SHEET_PATTERN [INCLUDE_SHEET_PATTERN ...]]
@@ -65,6 +65,7 @@ Also works standalone with only the *xlsx2csv.py* script.
   --floatformat FLOATFORMAT
                         override float format (ex. %.15f)
   -i, --ignoreempty     skip empty lines
+  --empty-value TEXT    write TEXT for empty CSV fields (default: empty string)
   -e, --escape          escape \r\n\t characters
   -p SHEETDELIMITER, --sheetdelimiter SHEETDELIMITER
                         text used to separate sheets, pass '' if
@@ -110,6 +111,17 @@ Usage from within Python:
   # Simple usage (but may cause ResourceWarning in modern Python)
   Xlsx2csv("myfile.xlsx", outputencoding="utf-8").convert("myfile.csv")
 ```
+
+To write a literal `\N` for empty fields, use `empty_value=r"\N"` in Python
+or run:
+
+```sh
+xlsx2csv --empty-value '\N' input.xlsx output.csv
+```
+
+If you use `--ignoreempty` or `--skipemptycolumns`, the converter applies
+those options before filling empty fields. The replacement follows the
+same CSV quoting rules as other text.
 
 To choose CSV quoting and escaping characters:
 

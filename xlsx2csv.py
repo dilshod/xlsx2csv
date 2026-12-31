@@ -314,6 +314,7 @@ class Xlsx2csv:
        delimiter - csv columns delimiter symbol
        sheetdelimiter - sheets delimiter used when processing all sheets
        skip_empty_lines - skip empty lines
+       empty_value - text to write for empty CSV fields (default: empty string)
        skiprows - skip the first N output rows in each sheet
        skip_trailing_columns - skip trailing columns
        hyperlinks - include hyperlinks
@@ -336,6 +337,7 @@ class Xlsx2csv:
         options.setdefault("floatformat", None)
         options.setdefault("scifloat", False)
         options.setdefault("skip_empty_lines", False)
+        options.setdefault("empty_value", "")
         options.setdefault("skiprows", 0)
         if type(options["skiprows"]) is not int or options["skiprows"] < 0:
             raise XlsxValueError("skiprows must be a non-negative integer")
@@ -536,6 +538,7 @@ class Xlsx2csv:
                 sheet.set_timeformat(self.options['timeformat'])
                 sheet.set_floatformat(self.options['floatformat'])
                 sheet.set_skip_empty_lines(self.options['skip_empty_lines'])
+                sheet.set_empty_value(self.options['empty_value'])
                 sheet.set_skiprows(self.options['skiprows'])
                 sheet.set_skip_trailing_columns(self.options['skip_trailing_columns'])
                 sheet.set_include_hyperlinks(self.options['hyperlinks'])
@@ -855,6 +858,7 @@ class Sheet:
         self.timeformat = "%H:%M"  # default time format
         self.floatformat = None
         self.skip_empty_lines = False
+        self.empty_value = ""
         self.skiprows = 0
         self.rows_seen = 0
         self.skip_trailing_columns = False
@@ -894,11 +898,16 @@ class Sheet:
     def set_skip_empty_lines(self, skip):
         self.skip_empty_lines = skip
 
+    def set_empty_value(self, value):
+        self.empty_value = value
+
     def set_skiprows(self, skiprows):
         self.skiprows = skiprows
 
     def write_row(self, row):
         if self.rows_seen >= self.skiprows:
+            if self.empty_value != "":
+                row = [self.empty_value if value == "" else value for value in row]
             self.writer.writerow(row)
         self.rows_seen += 1
 
@@ -1493,6 +1502,8 @@ def main():
                         help="skip the first N output rows of each sheet (default: 0)")
     parser.add_argument("-i", "--ignoreempty", dest="skip_empty_lines", default=False, action="store_true",
                         help="skip empty lines")
+    parser.add_argument("--empty-value", metavar="TEXT", default="",
+                        help="write TEXT for empty CSV fields (default: empty string)")
     parser.add_argument("--skipemptycolumns", dest="skip_trailing_columns", default=False, action="store_true",
                         help="skip trailing empty columns")
     parser.add_argument("-p", "--sheetdelimiter", dest="sheetdelimiter", default="--------",
@@ -1584,6 +1595,7 @@ def main():
         'floatformat': options.floatformat,
         'scifloat': options.scifloat,
         'skip_empty_lines': options.skip_empty_lines,
+        'empty_value': options.empty_value,
         'skiprows': options.skiprows,
         'skip_trailing_columns': options.skip_trailing_columns,
         'escape_strings': options.escape_strings,
