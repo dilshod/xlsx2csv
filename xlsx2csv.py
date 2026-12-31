@@ -474,6 +474,21 @@ class Xlsx2csv:
                     of.write(self.options['sheetdelimiter'] + " " + str(s['index']) + " - " + sheetname + self.options['lineterminator'])
                 self._convert(s['index'], of)
 
+    def _output_is_source(self, outfile):
+        """Compare an output path with the actual open workbook, including links."""
+        try:
+            source_stat = os.fstat(self.ziphandle.fp.fileno())
+            output_stat = os.stat(outfile)
+        except (AttributeError, IOError, OSError, ValueError):
+            # In-memory workbooks have no file descriptor; new CSVs have no stat.
+            return False
+        if hasattr(os.path, "samestat") and source_stat.st_ino and output_stat.st_ino:
+            return os.path.samestat(source_stat, output_stat)
+        # Older Windows versions of Python may not expose file identities.
+        source = self.ziphandle.filename
+        return isinstance(source, str) and (os.path.normcase(os.path.realpath(source)) ==
+                                            os.path.normcase(os.path.realpath(outfile)))
+
     def _convert(self, sheet_index, outfile):
         sheets_filtered = list(filter(lambda s: s['index'] == sheet_index, self.workbook.sheets))
         if len(sheets_filtered) == 0:
@@ -517,6 +532,8 @@ class Xlsx2csv:
             try:
                 # open output only after the sheet is found, so a failed lookup leaves it untouched
                 if isinstance(outfile, str):
+                    if self._output_is_source(outfile):
+                        raise OutFileAlreadyExistsException("Output file is the input workbook: " + outfile)
                     if sys.version_info[0] == 2:
                         outfile = open(outfile, 'wb+')
                     elif sys.version_info[0] == 3:
