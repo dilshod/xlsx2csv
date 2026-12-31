@@ -190,6 +190,20 @@ class StylesTests(unittest.TestCase):
         sheet.to_csv(csv.writer(output, lineterminator='\n'))
         self.assertEqual(output.getvalue(), 'J 2024,S 2024,15 D\n')
 
+    def test_large_integer_cells_remain_distinct(self):
+        xml = b'''<worksheet><sheetData><row r="1">
+<c r="A1"><v>9007199254740992</v></c>
+<c r="B1"><v>9007199254740993</v></c>
+<c r="C1" t="n"><v>-9007199254740993</v></c>
+<c r="D1" t="n"><v>1.234567890123456789E+18</v></c>
+<c r="E1"><v>1.99999999999999999</v></c>
+</row></sheetData></worksheet>'''
+        sheet = Sheet(Workbook(), SharedStrings(), Styles(), io.BytesIO(xml))
+        output = io.StringIO()
+        sheet.to_csv(csv.writer(output, lineterminator='\n'))
+        self.assertEqual(output.getvalue(),
+                         '9007199254740992,9007199254740993,-9007199254740993,1234567890123456789,2\n')
+
 
 if __name__ == '__main__':
     unittest.main()

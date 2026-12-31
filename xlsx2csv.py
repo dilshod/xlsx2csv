@@ -1169,9 +1169,12 @@ class Sheet:
                     elif format_type == 'float':
                         data = float(self.data)
                         if not self.floatformat and data.is_integer():
-                            # repr(float(...)) - workaround to correctly round precision for floats
-                            # repr gives same result on python 2 and 3, while str is different on python 2
-                            self.data = "%i" % Decimal(repr(float(self.data)))
+                            # Adjacent integers above 2**53 can map to the same float.
+                            value = Decimal(self.data)
+                            if value != value.to_integral_value():
+                                # Keep the existing rounding for nearly integral floats.
+                                value = Decimal(repr(data))
+                            self.data = "%i" % value
                         elif self.floatformat and self.floatformat != '%f':
                             self.data = str(self.floatformat) % data
                         elif 'E' in self.data or 'e' in self.data:
