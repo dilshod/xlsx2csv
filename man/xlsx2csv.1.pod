@@ -40,73 +40,197 @@
 
 =head1 NAME
 
-xlsx2csv - Convert xlsx xml files to csv format
+xlsx2csv - Convert XLSX worksheets to CSV
 
 =head1 SYNOPSIS
 
-  xlsx2csv [options] INFILE [OUTPUT FILE]
+  xlsx2csv [options] INFILE [OUTFILE]
+  xlsx2csv --all [options] INFILE [OUTDIR]
+  xlsx2csv --list-sheets INFILE
 
 =head1 DESCRIPTION
 
-The conversion uses Expat SAX parser for xml processing.
+By default, B<xlsx2csv> converts the first sheet of I<INFILE> and writes
+CSV to standard output. Specify I<OUTFILE> to write to a file instead.
+Use B<-> for I<INFILE> to read from standard input (Python 3).
 
-=head1 STDIN
-
-Use "-" for INFILE to read from the STDIN.
+If I<INFILE> is a directory, B<xlsx2csv> processes it recursively.
+By default, it writes each CSV file alongside its workbook.
 
 =head1 OPTIONS
 
+=head2 Sheet selection
+
 =over 4
-
-=item B<-d DELIMITER, --delimiter=DELIMITER>
-
-Output csv columns delimiter. Use "tab" or "x09" for
-tab. Defaults to comma.
-
-=item B<-f DATEFORMAT, --dateformat=DATEFORMAT>
-
-Set date/time format. See strftime(3) for %-format specifiers. An
-example "%Y-%m-%d".
-
-=item B<-i, --ignoreempty>
-
-Skip empty lines.
-
-=item B<-p SHEETDELIMITER, --sheetdelimiter=SHEETDELIMITER>
-
-Sheet delimiter used to separate sheets, pass "" if you don't want
-delimiters. DEfaults to "--------".
-
-=item B<-q QUOTING, --quoting=QUOTING>
-
-Output csv fields quoting. Use "none" "minimal" "nonnumeric" or "all".
-Defaults to none.
-
-=item B<-r, --recursive>
-
-Convert recursively.
 
 =item B<-s SHEETID, --sheet=SHEETID>
 
-Sheet to convert (0 for all sheets).
+Convert the sheet numbered I<SHEETID>, starting at 1 (the default).
+Use 0 to convert all sheets, as with B<--all>.
+
+=item B<-n NAME, --sheetname=NAME>
+
+Convert the sheet with the given name.
+
+=item B<--list-sheets>
+
+List sheet numbers and names, separated by a tab, on standard output.
+This includes hidden sheets. Supply a single workbook and no output path.
+
+=item B<-a, --all>
+
+Convert all sheets. With I<OUTDIR>, write a separate CSV file for each
+sheet. Otherwise, write all sheets to standard output with a header
+before each sheet (see B<--sheetdelimiter>).
+
+=item B<-I PATTERN ..., --include_sheet_pattern PATTERN ...>
+
+When converting all sheets, include only sheets whose names match one
+of the regular expressions at the start of the name.
+
+=item B<-E PATTERN ..., --exclude_sheet_pattern PATTERN ...>
+
+When converting all sheets, exclude sheets whose names match one of the
+regular expressions at the start of the name.
+
+=item B<--exclude_hidden_sheets>
+
+Omit hidden sheets when converting all sheets.
+
+=back
+
+=head2 Rows and cells
+
+=over 4
+
+=item B<--include-hidden-rows>
+
+Include rows marked as hidden. By default, these rows are skipped.
+
+=item B<--skiprows=N>
+
+Skip the first I<N> output rows of each sheet. Defaults to 0.
+
+=item B<-i, --ignoreempty>
+
+Skip empty rows.
+
+=item B<--skipemptycolumns>
+
+Trim trailing empty columns from the first row and use the resulting
+width for subsequent rows.
+
+=item B<-m, --merge-cells>
+
+Repeat the top-left value across merged cells.
+
+=item B<--hyperlinks>
+
+Include hyperlinks as HTML anchors.
+
+=item B<-e, --escape>
+
+Escape carriage returns, newlines and tabs in strings as C<\r>, C<\n>
+and C<\t>.
+
+=item B<--no-line-breaks>
+
+Replace carriage returns, newlines and tabs with spaces.
+
+=back
+
+=head2 CSV output
+
+=over 4
+
+=item B<-c ENCODING, --outputencoding=ENCODING>
+
+Set the encoding of output files (Python 3). Defaults to UTF-8.
+
+=item B<-d DELIMITER, --delimiter=DELIMITER>
+
+Set the field delimiter. Use C<tab> or C<x09> for a tab. Defaults to a comma.
+
+=item B<-l TERMINATOR, --lineterminator=TERMINATOR>
+
+End each row with C<\n> (the default), C<\r\n> or C<\r>.
+
+=item B<-p TEXT, --sheetdelimiter=TEXT>
+
+Prefix each sheet header on standard output with I<TEXT> (default:
+C<-------->). Use B<--sheetdelimiter=''> to omit the headers.
+
+=item B<-q QUOTING, --quoting=QUOTING>
+
+Set field quoting to C<minimal> (the default), C<none>, C<nonnumeric>
+or C<all>.
+
+=item B<--quotechar=CHAR>
+
+Use I<CHAR> to quote fields. Defaults to a double quote.
+
+=item B<--escapechar=CHAR>
+
+Use I<CHAR> to escape special characters when quoting is C<none>.
+By default, no escape character is set.
+
+=back
+
+=head2 Number and date formats
+
+=over 4
+
+=item B<-f FORMAT, --dateformat=FORMAT>
+
+Override the date and time format, for example C<%Y-%m-%d>.
+See strftime(3) for format specifiers.
+
+=item B<-t FORMAT, --timeformat=FORMAT>
+
+Override the format of time values, for example C<%H:%M:%S>.
+
+=item B<--floatformat=FORMAT>
+
+Format floating-point values using a format such as C<%.2f>.
+
+=item B<--sci-float>
+
+Treat numbers in scientific notation as floating-point values.
+
+=item B<--ignore-percentage>
+
+Output the underlying value of a percentage, for example C<0.25> for C<25%>.
+
+=item B<--ignore-formats TYPE ...>
+
+Skip formatting for the specified data types, for example C<date> or C<time>.
+
+=back
+
+=head2 General options
+
+=over 4
+
+=item B<--continue-on-error>
+
+When processing a directory, report errors and continue with the next file.
 
 =item B<-h, --help>
 
 Display short help and exit.
 
-=item B<--version>
+=item B<-v, --version>
 
 Display program's version number and exit.
 
 =back
 
-=head1 ENVIRONMENT
+=head1 EXAMPLES
 
-None.
-
-=head1 FILES
-
-None.
+  xlsx2csv book.xlsx first.csv
+  xlsx2csv --include-hidden-rows -n Sales book.xlsx sales.csv
+  xlsx2csv --sheet=0 book.xlsx sheets/
+  xlsx2csv -a -I '^Sales' -- book.xlsx
 
 =head1 SEE ALSO
 
