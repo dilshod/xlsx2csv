@@ -138,6 +138,19 @@ class StylesTests(unittest.TestCase):
             sheet.to_csv(csv.writer(output, lineterminator='\n'))
             self.assertEqual(output.getvalue(), expected + '\n')
 
+    def test_empty_format_code_is_general(self):
+        # PxStat writes <numFmt numFmtId="0" formatCode="" />
+        styles = Styles()
+        styles.parse(io.BytesIO(b'''<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="3"><numFmt numFmtId="0" formatCode=""/><numFmt numFmtId="14" formatCode=""/><numFmt numFmtId="164" formatCode=""/></numFmts>
+<cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs>
+</styleSheet>'''))
+        xml = b'<worksheet><sheetData><row r="1"><c r="A1" s="0"><v>12.5</v></c><c r="B1" s="1"><v>45000</v></c><c r="C1" s="2"><v>0.25</v></c></row></sheetData></worksheet>'
+        output = io.StringIO()
+        sheet = Sheet(Workbook(), SharedStrings(), styles, io.BytesIO(xml))
+        sheet.to_csv(csv.writer(output, lineterminator='\n'))
+        self.assertEqual(output.getvalue(), '12.5,45000,0.25\n')
+
     def test_unknown_numfmt_with_and_without_apply_number_format(self):
         # numFmtId 5 (built-in currency) is not in STANDARD_FORMATS
         xml = b'''<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
