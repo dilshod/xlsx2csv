@@ -19,6 +19,21 @@ class HyperlinksCountTests(unittest.TestCase):
             converter.convert(out)
         return out.getvalue()
 
+    def test_links_follow_cells_with_omitted_references(self):
+        # Infer A1 and B1 at the start, then D1 and E1 after explicit C1.
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, 'book.xlsm')
+            with zipfile.ZipFile(SOURCE) as src, zipfile.ZipFile(path, 'w') as dst:
+                for item in src.infolist():
+                    data = src.read(item.filename)
+                    if item.filename == 'xl/worksheets/sheet1.xml':
+                        for ref in (b'A1', b'B1', b'D1', b'E1'):
+                            cell = b'<c r="' + ref + b'"'
+                            self.assertIn(cell, data)
+                            data = data.replace(cell, b'<c', 1)
+                    dst.writestr(item, data)
+            self.assertEqual(self.convert(path), self.convert(SOURCE))
+
     def test_hyperlinks_element_with_count_attribute(self):
         # CT_Hyperlinks allows a count attribute, e.g.
         # <hyperlinks count="5">; the links must still be included.
