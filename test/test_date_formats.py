@@ -40,5 +40,36 @@ class SingleHourFormatTests(unittest.TestCase):
         self.assertEqual(output.getvalue(), '09/01/19 13:00\n')
 
 
+class DateFormatFractionalSecondsTests(unittest.TestCase):
+    def test_dateformat_keeps_fractional_seconds_only_when_requested(self):
+        styles = Styles()
+        styles.parse(io.BytesIO(b'''<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<cellXfs count="1"><xf numFmtId="22"/></cellXfs>
+</styleSheet>'''))
+        xml = b'''<worksheet><sheetData><row r="1">
+<c r="A1" s="0"><v>45000.500006944444444</v></c>
+<c r="B1" s="0"><v>45000.99999537037037</v></c>
+<c r="C1" s="0"><v>45000.50000462962963</v></c>
+</row></sheetData></worksheet>'''
+        for fmt, expected in [
+            ('%Y-%m-%d %H:%M:%S %%f',
+             '2023-03-15 12:00:01 %f,2023-03-16 00:00:00 %f,2023-03-15 12:00:00 %f'),
+            ('%Y-%m-%d %H:%M:%S %%%%f',
+             '2023-03-15 12:00:01 %%f,2023-03-16 00:00:00 %%f,2023-03-15 12:00:00 %%f'),
+            ('%Y-%m-%d %H:%M:%S',
+             '2023-03-15 12:00:01,2023-03-16 00:00:00,2023-03-15 12:00:00'),
+            ('%Y-%m-%d %H:%M:%S.%f',
+             '2023-03-15 12:00:00.600000,2023-03-15 23:59:59.600000,2023-03-15 12:00:00.400000'),
+            ('%Y-%m-%d %H:%M:%S %%%f',
+             '2023-03-15 12:00:00 %600000,2023-03-15 23:59:59 %600000,2023-03-15 12:00:00 %400000'),
+        ]:
+            with self.subTest(fmt=fmt):
+                sheet = Sheet(Workbook(), SharedStrings(), styles, io.BytesIO(xml))
+                sheet.set_dateformat(fmt)
+                output = io.StringIO()
+                sheet.to_csv(csv.writer(output, lineterminator='\n'))
+                self.assertEqual(output.getvalue(), expected + '\n')
+
+
 if __name__ == '__main__':
     unittest.main()
