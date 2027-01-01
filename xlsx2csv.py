@@ -725,7 +725,8 @@ class Styles:
             for numFmt in numFmtsElement[0].childNodes:
                 if numFmt.nodeType == minidom.Node.ELEMENT_NODE:
                     numFmtId = int(numFmt._attrs['numFmtId'].value)
-                    formatCode = unescape_format(numFmt._attrs['formatCode'].value)
+                    # an empty code (PxStat writes one for numFmtId 0) is General
+                    formatCode = unescape_format(numFmt._attrs['formatCode'].value) or 'General'
                     self.numFmts[numFmtId] = formatCode.lower()
                     self.numFmtCodes[numFmtId] = formatCode
 
