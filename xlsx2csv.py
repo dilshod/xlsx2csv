@@ -1128,7 +1128,7 @@ class Sheet:
                             date = datetime.datetime(1899, 12, 30) + datetime.timedelta(serial)
                         # Excel rounds a date-time to the nearest second, it doesn't truncate:
                         # 12:00:00.6 shows as 12:00:01 and 23:59:59.6 as the next day
-                        if not (self.dateformat and '%f' in self.dateformat):
+                        if not (self.dateformat and '%f' in self.dateformat.replace('%%', '')):
                             date = (date + datetime.timedelta(microseconds=500000)).replace(microsecond=0)
                         if self.dateformat:
                             # str(dateformat) - python2.5 bug, see: http://bugs.python.org/issue2782
