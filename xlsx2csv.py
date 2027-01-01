@@ -528,10 +528,11 @@ class Xlsx2csv:
                                     quotechar=self.options['quotechar'], escapechar=self.options['escapechar'],
                                     lineterminator=self.options['lineterminator'])
 
-                relationships_path = posixpath.join(posixpath.dirname(sheet_path),
-                                                     "_rels",
-                                                     posixpath.basename(sheet_path) + ".rels")
-                sheet.relationships = self._parse(Relationships, relationships_path)
+                if self.options['hyperlinks']:
+                    relationships_path = posixpath.join(posixpath.dirname(sheet_path),
+                                                         "_rels",
+                                                         posixpath.basename(sheet_path) + ".rels")
+                    sheet.relationships = self._parse(Relationships, relationships_path)
                 sheet.set_dateformat(self.options['dateformat'])
                 sheet.set_timeformat(self.options['timeformat'])
                 sheet.set_floatformat(self.options['floatformat'])

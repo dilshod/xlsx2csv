@@ -29,7 +29,10 @@ class HyperlinkPathTests(unittest.TestCase):
         source = Path(__file__).parent / 'hyperlinks.xlsm'
         output = io.StringIO()
         with xlsx2csv.Xlsx2csv(str(source)) as converter:
-            converter.convert(output)
+            with patch.object(converter.ziphandle, 'open', wraps=converter.ziphandle.open) as open_part:
+                converter.convert(output)
+        opened = [args[0] for args, _ in open_part.call_args_list]
+        self.assertNotIn('xl/worksheets/_rels/sheet1.xml.rels', opened)
         self.assertEqual(output.getvalue(), 'google,yahoo,gmail,reddit,github\n')
 
 
