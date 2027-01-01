@@ -1300,7 +1300,9 @@ class Sheet:
             if self.escape_strings and self.colType != "s":
                 d = _escape_string(d)
             if self.hyperlinks:
-                hyperlink = self.hyperlinks.get(self.cellId)
+                # A cell can omit its reference. Use the same column as the CSV row.
+                cell_id = self.cellId or column_name(t + self.colIndex) + self.rowNum
+                hyperlink = self.hyperlinks.get(cell_id)
                 if hyperlink:
                     d = "<a href='" + hyperlink + "'>" + d + "</a>"
             if self.colNum + self.rowNum in self.mergeCells.keys():
