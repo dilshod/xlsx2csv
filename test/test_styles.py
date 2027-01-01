@@ -32,6 +32,50 @@ class StylesTests(unittest.TestCase):
             sheet.to_csv(csv.writer(output, lineterminator='\n'))
             self.assertEqual(output.getvalue(), expected + '\n')
 
+    def test_percentage_formats(self):
+        # format code, stored value, output, output with --ignore-percentage
+        cases = [
+            ('0.0%', '0.1234', '12.3%', '0.1234'),
+            ('0.0%', '0.28999999999999998', '29.0%', '0.29'),
+            ('0.0%', '5.0000000000000001E-4', '0.1%', '0.0005'),
+            ('0.0%', '-0.1234', '-12.3%', '-0.1234'),
+            ('0.0%', '1', '100.0%', '1'),
+            ('0.000%', '0.1234', '12.340%', '0.1234'),
+            ('0.##%', '0.1234', '12.34%', '0.1234'),
+            ('0.##%', '0.5', '50%', '0.5'),
+            ('0.0#%', '0.5', '50.0%', '0.5'),
+            ('#,##0%', '0.1234', '12%', '0.1234'),
+            ('#,##0.00%', '0.1234', '12.34%', '0.1234'),
+            ('0.00\\ %', '0.1234', '12.34%', '0.1234'),
+            ('0.00%;[Red]-0.00%', '-0.1234', '-12.34%', '-0.1234'),
+            ('[Blue]0.0%_);[Red](0.0%)', '0.1234', '12.3%', '0.1234'),
+            ('+0.0%;-0.0%', '-0.1234', '-12.3%', '-0.1234'),
+            ('0\\\\%', '0.1234', '12%', '0.1234'),
+            # not percentages
+            ('0.0\\%', '0.1234', '0.1', '0.1'),
+            ('0\\%', '0.1234', '0.1234', '0.1234'),
+            ('0,%', '0.1234', '0.1234', '0.1234'),
+            ('0.0%', '1E400', 'inf', 'inf'),
+            ('0.' + '#' * 500 + '%', '0.1234', '0.1234', '0.1234'),
+            ('0.0"%"', '0.1234', '0.1', '0.1'),
+            ('0.00', '0.1234', '0.12', '0.12'),
+        ]
+        for code, value, expected, ignored in cases:
+            for ignore, result in [(False, expected), (True, ignored)]:
+                with self.subTest(code=code, value=value, ignore=ignore):
+                    styles = Styles()
+                    styles.parse(io.BytesIO(('''<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode="%s"/></numFmts>
+<cellXfs count="1"><xf numFmtId="164"/></cellXfs>
+</styleSheet>''' % code.replace('"', '&quot;')).encode('utf-8')))
+                    xml = '<worksheet><sheetData><row r="1"><c r="A1" s="0"><v>%s</v></c></row></sheetData></worksheet>' % value
+                    sheet = Sheet(Workbook(), SharedStrings(), styles, io.BytesIO(xml.encode('utf-8')))
+                    sheet.set_ignore_percentage(ignore)
+                    sheet.set_scifloat(False)
+                    output = io.StringIO()
+                    sheet.to_csv(csv.writer(output, lineterminator='\n'))
+                    self.assertEqual(output.getvalue(), result + '\n')
+
     def test_error_cells_preserve_their_values_regardless_of_number_format(self):
         styles = Styles()
         styles.parse(io.BytesIO(b'''<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">

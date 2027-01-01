@@ -185,14 +185,31 @@ def strip_format_literals(format_str):
     return re.sub(r'"[^"]*"|[_*].', '', format_str)
 
 
+# The part of a percentage format before the first semicolon, such as 0.0% or
+# [red]#,##0.00%. The group holds the decimal places, 30 at most as in Excel.
+PERCENTAGE_FORMAT = re.compile(
+    r"(?:\[(?:[a-z]+ ?\d*|\$-[^\[\]]*)\])*\+?(?=\.?[#?0])(?:[#?0,]*[#?0])?(?:\.([#?0]{0,30}))?\s*%\s*$")
+
+
+def percentage_decimals(format_str):
+    """Return the decimal places of a percentage format code, such as 0# for
+    0.0#%, or None if it is not a percentage format."""
+    if "%" not in format_str:
+        return None
+    match = PERCENTAGE_FORMAT.match(strip_format_literals(format_str).split(";")[0])
+    if not match:
+        return None
+    return match.group(1) or ""
+
+
 def unescape_format(format_code):
     """Remove the backslashes from a number format code. An escaped letter,
-    such as \\d, is literal text, so it is quoted instead."""
+    percent sign or backslash, such as \\d, is literal text, so it is quoted instead."""
     def unescape(match):
         if match.group(1):
             return '"%s"' % match.group(1)
         return match.group().replace('\\', '')
-    return re.sub(r'"[^"]*"|\\([^\W\d_])|\\', unescape, format_code)
+    return re.sub(r'"[^"]*"|\\([^\W\d_]|[%\\])|\\', unescape, format_code)
 
 
 # Locale tag of a number format code. It holds a hexadecimal id or a language
@@ -1095,6 +1112,9 @@ class Sheet:
 
                 if format_str in FORMATS:
                     format_type = FORMATS[format_str]
+                elif percentage_decimals(format_str) is not None and re.match(
+                        r"^-?\d+(\.\d+)?([eE][+-]?\d+)?$", self.data) and abs(float(self.data)) != float("inf"):
+                    format_type = "percentage"
                 elif re.match(r"^\d+(\.\d+)?([eE][+-]?\d+)?$", self.data) and is_date_format(format_str):
                     # it must be date format
                     if float(self.data) < 1:
@@ -1204,11 +1224,14 @@ class Sheet:
                             self.data = ("%f" % data).rstrip('0').rstrip('.')
                     elif format_type == 'percentage':
                         if not self.ignore_percentage:
-                            digits = 0
-                            if format_str == "0.00%":
-                                digits = 2
+                            decimals = percentage_decimals(format_str)
                             data = Decimal(repr(float(self.data))) * 100
-                            self.data = round_half_up(data, digits) + "%"
+                            self.data = round_half_up(data, len(decimals))
+                            # zeros in the place of a # at the end are not shown
+                            for _ in range(len(decimals) - len(decimals.rstrip("#"))):
+                                if self.data.endswith("0"):
+                                    self.data = self.data[:-1]
+                            self.data = self.data.rstrip(".") + "%"
                         else:
                             # %f rounds to six places and can turn small nonzero rates into zero.
                             # Use the shortest round-trip form for values like 0.28999999999999998.
