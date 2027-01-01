@@ -1245,6 +1245,9 @@ class Sheet:
             self.in_cell = not self.in_hidden_row or (self.cellId in self.mergeCells and self.mergeCells[self.cellId].get('copyFrom') == self.cellId)
         elif self.in_cell and (name == 'rPh' or (has_namespace and name.endswith(':rPh'))):
             self.in_phonetic = True
+        elif self.in_cell and (name == 'is' or (has_namespace and name.endswith(':is'))):
+            # an inline string replaces the value some programs write before it
+            self.data = ""
         elif self.in_cell and ((name == 'v' or name == 't') or (has_namespace and (name.endswith(':v') or name.endswith(':t')))):
             self.in_cell_value = not self.in_phonetic
         elif self.in_sheet and (name == 'row' or (has_namespace and name.endswith(':row'))) and not (self.skip_hidden_rows and 'hidden' in attrs and attrs['hidden'] in ('1', 'true')):
