@@ -117,6 +117,27 @@ class StylesTests(unittest.TestCase):
         sheet.to_csv(csv.writer(output, lineterminator='\n'))
         self.assertEqual(output.getvalue(), ',5\n')
 
+    def test_fractional_seconds_in_datetime_cells(self):
+        # 2024-02-29 23:59:59.456 and 23:59:59.999
+        xml = b'''<worksheet><sheetData><row r="1">
+<c r="A1" s="0"><v>45351.99999370371</v></c>
+<c r="B1" s="0"><v>45351.99999998842</v></c>
+</row></sheetData></worksheet>'''
+        for suffix, expected in [
+            ('.0', '2024-02-29 23:59:59.5,2024-03-01 00:00:00.0'),
+            ('.00', '2024-02-29 23:59:59.46,2024-03-01 00:00:00.00'),
+            ('.000', '2024-02-29 23:59:59.456,2024-02-29 23:59:59.999'),
+            ('".000"', '2024-02-29 23:59:59.000,2024-03-01 00:00:00.000'),
+        ]:
+            with self.subTest(suffix=suffix):
+                styles = Styles()
+                styles.cellXfs = [164]
+                styles.numFmts[164] = 'yyyy-mm-dd hh:mm:ss' + suffix
+                sheet = Sheet(Workbook(), SharedStrings(), styles, io.BytesIO(xml))
+                output = io.StringIO()
+                sheet.to_csv(csv.writer(output, lineterminator='\n'))
+                self.assertEqual(output.getvalue(), expected + '\n')
+
     def test_timeformat_keeps_fractional_seconds_only_when_requested(self):
         styles = Styles()
         styles.parse(io.BytesIO(b'''<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
