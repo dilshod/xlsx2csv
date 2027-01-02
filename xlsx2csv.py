@@ -849,7 +849,6 @@ class Sheet:
         self.cellId = None
         self.s_attr = None
         self.data = None
-        self.max_columns = -1
 
         self.dateformat = None
         self.timeformat = "%H:%M"  # default time format
@@ -858,6 +857,9 @@ class Sheet:
         self.skiprows = 0
         self.rows_seen = 0
         self.skip_trailing_columns = False
+        self.held_rows = []
+        self.held_length = 0
+        self.width = 0
 
         self.filedata = None
         self.filehandle = filehandle
@@ -899,8 +901,29 @@ class Sheet:
 
     def write_row(self, row):
         if self.rows_seen >= self.skiprows:
-            self.writer.writerow(row)
+            if self.skip_trailing_columns:
+                self.hold_row(row)
+            else:
+                self.writer.writerow(row)
         self.rows_seen += 1
+
+    def hold_row(self, row):
+        """Keep a row until it is known which of its trailing columns are empty in all rows."""
+        for i in range(len(row), self.width, -1):
+            if row[i - 1] != "":
+                self.width = i
+                break
+        self.held_rows.append(row)
+        self.held_length = max(self.held_length, len(row))
+        if self.held_length <= self.width:
+            # every column is in use, so there is nothing left to wait for
+            self.write_held_rows()
+
+    def write_held_rows(self):
+        for row in self.held_rows:
+            self.writer.writerow(row[:self.width])
+        self.held_rows = []
+        self.held_length = 0
 
     def set_skip_trailing_columns(self, skip):
         self.skip_trailing_columns = skip
@@ -1028,6 +1051,7 @@ class Sheet:
             self.parser.Parse(self.filedata)
         else:
             self.parser.ParseFile(self.filehandle)
+        self.write_held_rows()
 
     def handleMergeCellsCharData(self, data):
         try:
@@ -1359,14 +1383,6 @@ class Sheet:
                     while len(d) < self.columns_count:
                         d.append("")
 
-                    if self.skip_trailing_columns:
-                        if self.max_columns < 0:
-                            self.max_columns = len(d)
-                            while len(d) > 0 and d[-1] == "":
-                                d = d[0:-1]
-                                self.max_columns = self.max_columns - 1
-                        elif self.max_columns > 0:
-                            d = d[0:self.max_columns]
                     self.write_row(d)
 
             self.in_row = False
