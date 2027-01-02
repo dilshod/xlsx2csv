@@ -1118,18 +1118,28 @@ class Sheet:
             if format_type and not format_type in self.ignore_formats and self.data not in EXCEL_ERROR_VALUES:
                 try:
                     if format_type == 'date':  # date/time
+                        serial = float(self.data)
                         if self.workbook.date1904:
-                            date = datetime.datetime(1904, 1, 1) + datetime.timedelta(float(self.data))
+                            epoch = datetime.datetime(1904, 1, 1)
                         else:
-                            serial = float(self.data)
+                            epoch = datetime.datetime(1899, 12, 30)
                             # The fictitious 1900 leap day is after these dates.
                             if 1 <= serial < 60:
                                 serial += 1
-                            date = datetime.datetime(1899, 12, 30) + datetime.timedelta(serial)
-                        # Excel rounds a date-time to the nearest second, it doesn't truncate:
-                        # 12:00:00.6 shows as 12:00:01 and 23:59:59.6 as the next day
-                        if not (self.dateformat and '%f' in self.dateformat):
-                            date = (date + datetime.timedelta(microseconds=500000)).replace(microsecond=0)
+                        fraction = None
+                        if not self.dateformat and 'ss.0' in format_str:
+                            fraction = re.search(r'ss\.(0{1,3})(?!0)', strip_format_literals(format_str))
+                        if fraction:
+                            # Add half the displayed unit before splitting the serial at midnight.
+                            digits = len(fraction.group(1))
+                            scale = 10 ** digits
+                            serial += 0.5 / (86400 * scale)
+                            seconds, remainder = divmod(int((serial % 1) * 86400 * scale), scale)
+                            date = epoch + datetime.timedelta(days=int(serial), seconds=seconds)
+                        else:
+                            date = epoch + datetime.timedelta(serial)
+                            if not (self.dateformat and '%f' in self.dateformat):
+                                date = (date + datetime.timedelta(microseconds=500000)).replace(microsecond=0)
                         if self.dateformat:
                             # str(dateformat) - python2.5 bug, see: http://bugs.python.org/issue2782
                             self.data = date.strftime(str(self.dateformat))
@@ -1143,6 +1153,10 @@ class Sheet:
                                 dateformat = date_strftime_format(
                                     format_str, format_code, date.hour, month_initial)
                                 self.date_formats[key] = dateformat
+                            if fraction:
+                                # Substitute the digits only in this cell's copy of the cached format.
+                                dateformat = dateformat.replace('%S.' + fraction.group(1),
+                                                                '%S.' + str(remainder).zfill(digits))
                             self.data = date.strftime(dateformat).strip()
                     elif format_type == 'time':  # time
                         # [h] is elapsed hours: a duration of 1.5 days is 36:00,
